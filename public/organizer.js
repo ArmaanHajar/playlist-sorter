@@ -42,12 +42,26 @@ function csvRows(text) {
 const normalize = (value) => value.toLowerCase();
 const normalizeIsrc = (value) => value.replaceAll('-', '').toUpperCase();
 
+// Genre and mood are labels; every other tag is a number in the given range and
+// needs a recording, because a value cannot be attached to a bare artist name.
+export const textTags = ['genre', 'mood'];
+export const numericTags = {
+  bpm: [1, 400],
+  energy: [0, 1],
+  danceability: [0, 1],
+  valence: [0, 1],
+  acousticness: [0, 1],
+  instrumentalness: [0, 1],
+  speechiness: [0, 1],
+};
+const tagNames = [...textTags, ...Object.keys(numericTags)];
+
 export function parseCatalog(text) {
   const [header = [], ...rows] = csvRows(text);
   const columns = header.map(normalize);
-  if (!['genre', 'mood', 'bpm', 'energy', 'danceability'].some((column) => columns.includes(column))
+  if (!tagNames.some((column) => columns.includes(column))
     || (!columns.includes('isrc') && !columns.includes('artist'))) {
-    throw new Error('Use a CSV with isrc or artist and at least one of genre, mood, bpm, energy or danceability.');
+    throw new Error(`Use a CSV with isrc or artist and at least one of ${tagNames.join(', ')}.`);
   }
   const byIsrc = new Map();
   const byTitleArtist = new Map();
@@ -61,25 +75,27 @@ export function parseCatalog(text) {
     const title = normalize(value(row, 'title'));
     const genre = value(row, 'genre');
     const mood = value(row, 'mood');
-    const bpmText = value(row, 'bpm');
-    const energyText = value(row, 'energy');
-    const danceabilityText = value(row, 'danceability');
-    const bpm = bpmText ? Number(bpmText) : null;
-    const energy = energyText ? Number(energyText) : null;
-    const danceability = danceabilityText ? Number(danceabilityText) : null;
     const recording = isrc || title;
+    const tags = {};
+    let tagged = false;
+    for (const [name, [min, max]] of Object.entries(numericTags)) {
+      const raw = value(row, name);
+      const number = raw ? Number(raw) : null;
+      if (raw && (!recording || !Number.isFinite(number) || number < min || number > max)) {
+        throw new Error(`CSV data row ${index + 1}: ${name} needs a recording and a number from ${min} to ${max}.`);
+      }
+      if (raw) tagged = true;
+      tags[name] = number;
+    }
     if (row.length !== header.length || (!isrc && !artist) || (title && !isrc && !artist)
-      || (isrc && !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc)) || (!genre && !mood && !bpmText && !energyText && !danceabilityText)
-      || genre.length > 100 || normalize(genre) === normalize(reviewName)
-      || mood.length > 60 || (bpmText && (!recording || !Number.isFinite(bpm) || bpm < 1 || bpm > 400))
-      || (energyText && (!recording || !Number.isFinite(energy) || energy < 0 || energy > 1))
-      || (danceabilityText && (!recording || !Number.isFinite(danceability) || danceability < 0 || danceability > 1))) {
-      throw new Error(`CSV data row ${index + 1}: use an ISRC or artist and at least one tag; BPM, energy and danceability need a recording.`);
+      || (isrc && !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc)) || (!genre && !mood && !tagged)
+      || genre.length > 100 || normalize(genre) === normalize(reviewName) || mood.length > 60) {
+      throw new Error(`CSV data row ${index + 1}: use an ISRC or artist and at least one tag; the numeric tags need a recording.`);
     }
     const map = isrc ? byIsrc : title ? byTitleArtist : byArtist;
     const key = isrc || (title ? JSON.stringify([title, artist]) : artist);
     if (map.has(key)) throw new Error(`CSV data row ${index + 1}: duplicate catalog entry.`);
-    map.set(key, { genre, mood, bpm, energy, danceability, source: isrc ? 'Recording match' : title ? 'Title and artist match' : 'Artist estimate' });
+    map.set(key, { genre, mood, ...tags, source: isrc ? 'Recording match' : title ? 'Title and artist match' : 'Artist estimate' });
   }
   return { byIsrc, byTitleArtist, byArtist };
 }
@@ -93,21 +109,23 @@ export function matchTracks(tracks, catalog) {
       ?? artists.map((artist) => catalog.byTitleArtist.get(JSON.stringify([title, artist]))).find(Boolean)
       ?? artists.map((artist) => catalog.byArtist.get(artist)).find(Boolean);
     const recent = catalog.recent?.get(isrc);
-    const bpm = tag?.bpm ?? recent?.bpm ?? catalog.tempo?.bpm(isrc) ?? null;
-    const bpmSource = tag?.bpm != null || bpm === null ? '' : recent?.bpm != null ? 'MeloData' : 'AcousticBrainz';
-    const energySource = tag?.energy == null && recent?.energy != null ? 'MeloData' : '';
-    const danceabilitySource = tag?.danceability == null && recent?.danceability != null ? 'MeloData' : '';
+    const fields = {};
+    let borrowed = false;
+    for (const name of Object.keys(numericTags)) {
+      const own = tag?.[name] ?? null;
+      const also = own == null ? recent?.[name] ?? null : null;
+      if (also != null) borrowed = true;
+      fields[name] = own ?? also;
+      fields[`${name}Source`] = also == null ? '' : 'MeloData';
+    }
+    fields.bpm = tag?.bpm ?? recent?.bpm ?? catalog.tempo?.bpm(isrc) ?? null;
+    fields.bpmSource = tag?.bpm != null || fields.bpm === null ? '' : recent?.bpm != null ? 'MeloData' : 'AcousticBrainz';
     return {
       ...track,
       genre: tag?.genre ?? '',
       mood: tag?.mood ?? '',
-      energy: tag?.energy ?? recent?.energy ?? null,
-      danceability: tag?.danceability ?? recent?.danceability ?? null,
-      source: tag?.source ?? (bpmSource || energySource || danceabilitySource ? '' : 'No catalog match'),
-      bpm,
-      bpmSource,
-      energySource,
-      danceabilitySource,
+      ...fields,
+      source: tag?.source ?? (fields.bpmSource || borrowed ? '' : 'No catalog match'),
     };
   });
 }

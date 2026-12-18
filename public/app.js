@@ -1,7 +1,12 @@
-import { parseCatalog, reviewName, suggestGroups } from './organizer.js';
+import { numericTags, parseCatalog, reviewName, suggestGroups } from './organizer.js';
 import { demoCatalog, demoPlan, demoTracks } from './demo.js';
 import { applyPlan, validatePlan } from './plan.js';
 import { maxTempoBytes, readTempoIndex } from './tempo.js';
+
+const numericLabels = {
+  bpm: 'BPM', energy: 'Energy', danceability: 'Danceability', valence: 'Valence',
+  acousticness: 'Acousticness', instrumentalness: 'Instrumentalness', speechiness: 'Speechiness',
+};
 
 const $ = (id) => document.getElementById(id);
 let connected = false;
@@ -175,10 +180,10 @@ function makeDraft(tracks, sample, notes = '', plan = null) {
   const recentMatches = new Set();
   for (const group of next) {
     for (const track of group.tracks) {
-      if (track.genre || track.mood || track.bpm != null || track.energy != null || track.danceability != null) tagged.add(track.id);
+      if (track.genre || track.mood || Object.keys(numericTags).some((name) => track[name] != null)) tagged.add(track.id);
       if (track.genre && track.source === 'Artist estimate') genreEstimates.add(track.id);
       if (track.bpmSource === 'AcousticBrainz') recordingTempo.add(track.id);
-      if ([track.bpmSource, track.energySource, track.danceabilitySource].includes('MeloData')) recentMatches.add(track.id);
+      if (Object.keys(numericTags).some((name) => track[`${name}Source`] === 'MeloData')) recentMatches.add(track.id);
     }
   }
   const coverage = !sample && catalogTags === starterCatalog
@@ -308,9 +313,13 @@ function renderTrack(group, track) {
   }
   row.append(info);
   const metadata = [
-    track.genre, track.mood, track.bpm && `${track.bpm} BPM${track.bpmSource ? ` (${track.bpmSource})` : ''}`,
-    track.energy != null && `Energy ${Math.round(track.energy * 100)}%${track.energySource ? ` (${track.energySource})` : ''}`,
-    track.danceability != null && `Danceability ${Math.round(track.danceability * 100)}%${track.danceabilitySource ? ` (${track.danceabilitySource})` : ''}`,
+    track.genre, track.mood,
+    ...Object.keys(numericTags).map((name) => {
+      const value = track[name];
+      if (value == null) return null;
+      const source = track[`${name}Source`];
+      return `${numericLabels[name] ?? name} ${name === 'bpm' ? value : `${Math.round(value * 100)}%`}${source ? ` (${source})` : ''}`;
+    }),
     track.reasons?.length ? `Matched ${track.reasons.join(', ')}` : track.source,
   ].filter(Boolean);
   row.append(node('span', metadata.join(' · '), 'track-tag'));
@@ -376,9 +385,9 @@ export function catalogVocabulary() {
     for (const track of group.tracks) {
       if (track.genre) genres.add(track.genre);
       if (track.mood) fields.add('mood');
-      if (track.bpm != null) fields.add('bpm');
-      if (track.energy != null) fields.add('energy');
-      if (track.danceability != null) fields.add('danceability');
+      for (const name of Object.keys(numericTags)) {
+        if (track[name] != null) fields.add(name);
+      }
     }
   }
   return { genres: [...genres].sort().slice(0, 40), fields: [...fields] };

@@ -1,7 +1,7 @@
-import { matchTracks, reviewName } from './organizer.js';
+import { matchTracks, numericTags, reviewName, textTags } from './organizer.js';
 
-const textFields = ['genre', 'mood'];
-const numericFields = { bpm: [1, 400], energy: [0, 1], danceability: [0, 1] };
+const textFields = textTags;
+const numericFields = numericTags;
 const operators = ['equals', 'atLeast', 'atMost'];
 
 function object(properties) {

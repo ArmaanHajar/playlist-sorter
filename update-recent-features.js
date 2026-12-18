@@ -1,11 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { parseCatalog } from './public/organizer.js';
+import { numericTags, parseCatalog } from './public/organizer.js';
 
-// Builds a recording-level feature catalog (BPM, energy, danceability) for recent
-// releases. Recording IDs come from ListenBrainz popularity charts and MusicBrainz
-// searches (both CC0); the features come from the MeloData API and are cached
-// locally. No imported playlist data is ever sent.
+// Builds a recording-level feature catalog (every numeric tag the engine supports)
+// for recent releases. Recording IDs come from ListenBrainz popularity charts and
+// MusicBrainz searches (both CC0); the features come from the MeloData API and are
+// cached locally. No imported playlist data is ever sent.
 // Usage: MELODATA_API_KEY=... node update-recent-features.js [--limit=500] [--years=3]
 const musicbrainz = 'https://musicbrainz.org/ws/2/recording';
 const listenbrainz = 'https://api.listenbrainz.org/1/stats/sitewide/recordings';
@@ -13,6 +13,9 @@ const melodata = 'https://melodata.voltenworks.com/api/v1';
 const userAgent = 'Playlist-Sorter-Catalog/0.2 (https://github.com/ArmaanHajar/playlist-sorter)';
 const isrcPattern = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const columns = Object.keys(numericTags);
+const header = `isrc,${columns.join(',')}`;
+const csvRow = (isrc, values) => [isrc, ...columns.map((name) => (values?.[name] ?? ''))].join(',');
 
 export function isrcsFromSearch(json, into = new Set()) {
   for (const recording of json?.recordings ?? []) {
@@ -33,9 +36,9 @@ export function featuresToCsv(isrcs, tracks) {
     const energy = features?.energy;
     const danceability = features?.danceability;
     if (!Number.isFinite(bpm) || !Number.isFinite(energy) || !Number.isFinite(danceability)) continue;
-    rows.push(`${isrc},${bpm},${energy},${danceability}`);
+    rows.push(csvRow(isrc, features));
   }
-  return { rows, csv: `isrc,bpm,energy,danceability\n${rows.join('\n')}${rows.length ? '\n' : ''}` };
+  return { rows, csv: `${header}\n${rows.join('\n')}${rows.length ? '\n' : ''}` };
 }
 
 async function get(url, options) {
@@ -111,7 +114,7 @@ async function recentFeatures(apiKey, isrcs) {
 async function cachedRows() {
   try {
     const catalog = parseCatalog(await readFile(new URL('./public/melodata-features.csv', import.meta.url), 'utf8'));
-    return [...catalog.byIsrc].map(([isrc, tag]) => `${isrc},${tag.bpm},${tag.energy},${tag.danceability}`);
+    return [...catalog.byIsrc].map(([isrc, tag]) => csvRow(isrc, tag));
   } catch (error) {
     if (error.code === 'ENOENT') return []; // First run: nothing cached yet.
     throw error;
@@ -137,7 +140,7 @@ async function main() {
   console.log(`Found ${isrcs.length} new recordings (${known.size} already cached); looking up features via MeloData…`);
   const tracks = await recentFeatures(apiKey, isrcs);
   const { rows } = featuresToCsv(isrcs, tracks);
-  const csv = `isrc,bpm,energy,danceability\n${[...prior, ...rows].join('\n')}${prior.length + rows.length ? '\n' : ''}`;
+  const csv = `${header}\n${[...prior, ...rows].join('\n')}${prior.length + rows.length ? '\n' : ''}`;
   if (!prior.length && !rows.length) throw new Error('MeloData returned no usable features.');
   parseCatalog(csv); // Reject anything the engine could not read.
   await writeFile(new URL('./public/melodata-features.csv', import.meta.url), csv);
