@@ -367,6 +367,23 @@ function uniqueName(name, except) {
     && !groups.some((group) => group !== except && group.name.toLowerCase() === value);
 }
 
+// The tag labels a plan can actually match. A planner has to be told these,
+// because the engine treats an unknown label as no match rather than a guess.
+export function catalogVocabulary() {
+  const genres = new Set();
+  const fields = new Set();
+  for (const group of groups) {
+    for (const track of group.tracks) {
+      if (track.genre) genres.add(track.genre);
+      if (track.mood) fields.add('mood');
+      if (track.bpm != null) fields.add('bpm');
+      if (track.energy != null) fields.add('energy');
+      if (track.danceability != null) fields.add('danceability');
+    }
+  }
+  return { genres: [...genres].sort().slice(0, 40), fields: [...fields] };
+}
+
 export function previewPlan(plan) {
   validatePlan(plan);
   if (!loaded) throw new Error('Import tracks or start the demo before applying a plan.');
