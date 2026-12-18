@@ -57,7 +57,7 @@ function renderConnection() {
 
 function setPending(value) {
   pending = value;
-  for (const element of document.querySelectorAll('.setup button, .setup input, .setup textarea, #draft button, #draft input, #draft select')) {
+  for (const element of document.querySelectorAll('.setup button, .setup input, .setup textarea, #draft button, #draft input')) {
     element.disabled = value;
   }
 }
@@ -85,6 +85,7 @@ async function loadPlaylists() {
     }
     const list = node('fieldset', undefined, 'playlist-list');
     list.append(node('legend', 'Your Spotify playlists'));
+    const hiddenRows = [];
     for (const playlist of playlists) {
       const row = node('div', undefined, 'library-row');
       const label = node('label', undefined, 'playlist-option');
@@ -97,9 +98,25 @@ async function loadPlaylists() {
       const open = link('↗', `https://open.spotify.com/playlist/${playlist.id}`);
       open.setAttribute('aria-label', `Open ${playlist.name} in Spotify`);
       row.append(label, open);
+      if (list.children.length > 12 && !checkbox.checked) {
+        row.hidden = true;
+        hiddenRows.push(row);
+      }
       list.append(row);
     }
     library.replaceChildren(list);
+    if (hiddenRows.length) {
+      const more = node('button', `Show more playlists (${hiddenRows.length} left)`, 'text-button');
+      more.type = 'button';
+      more.addEventListener('click', () => {
+        const rows = hiddenRows.splice(0, 12);
+        for (const row of rows) row.hidden = false;
+        rows[0].querySelector('input').focus();
+        if (!hiddenRows.length) more.remove();
+        else more.textContent = `Show more playlists (${hiddenRows.length} left)`;
+      });
+      library.append(more);
+    }
   } catch (error) {
     library.replaceChildren(node('p', 'Could not list your playlists. You can still try a playlist link.', 'small'));
     throw error;
@@ -209,8 +226,8 @@ function renderGroup(group) {
       title.textContent = group.name;
       edited = true;
       name.setAttribute('aria-label', `Rename ${group.name}`);
-      for (const option of $('groups').querySelectorAll('option[data-group]')) {
-        if (option.dataset.group === group.key) option.textContent = `${option.dataset.action} ${group.name}`;
+      for (const button of card.querySelectorAll('button[data-track-title]')) {
+        button.setAttribute('aria-label', `Organize ${button.dataset.trackTitle} from ${group.name}`);
       }
     });
     controls.append(name);
@@ -237,34 +254,51 @@ function renderTrack(group, track) {
     track.reasons?.length ? `Matched ${track.reasons.join(', ')}` : track.source,
   ].filter(Boolean);
   row.append(node('span', metadata.join(' · '), 'track-tag'));
-  const destinations = groups.filter((other) => other !== group && !other.tracks.some(({ id }) => id === track.id));
-  if (!destinations.length) return row;
-  const select = node('select');
-  select.setAttribute('aria-label', `Organize ${track.title} from ${group.name}`);
-  select.append(new Option('Organize…', ''));
-  for (const destination of destinations) {
-    const actions = destination.review || group.review ? ['Move to'] : ['Move to', 'Also add to'];
-    for (const label of actions) {
-      const option = new Option(`${label} ${destination.name}`, `${label}:${destination.key}`);
-      option.dataset.group = destination.key;
-      option.dataset.action = label;
-      select.append(option);
-    }
+  if (groups.length > 1) {
+    const button = node('button', 'Organize…', 'secondary organize');
+    button.type = 'button';
+    button.dataset.trackTitle = track.title;
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-label', `Organize ${track.title} from ${group.name}`);
+    button.addEventListener('click', () => organizeTrack(group, track));
+    row.append(button);
   }
-  select.addEventListener('change', () => {
-    if (!select.value) return;
-    const selected = select.selectedOptions[0].dataset;
-    const destination = groups.find(({ key }) => key === selected.group);
-    destination.tracks.push({ ...track, reasons: [] });
-    if (selected.action === 'Move to') group.tracks = group.tracks.filter(({ id }) => id !== track.id);
-    edited = true;
-    renderDraft();
-    const nextControl = $('groups').querySelector(`[data-group-card="${group.key}"] [data-track="${track.id}"] select`);
-    (nextControl ?? $('review-title')).focus();
-    notify(`${track.title} ${selected.action === 'Move to' ? 'moved' : 'added'} to ${destination.name}.`);
-  });
-  row.append(select);
   return row;
+}
+
+function organizeTrack(group, track) {
+  const dialog = $('organize-dialog');
+  const list = $('organize-destinations');
+  $('organize-track').textContent = track.title;
+  list.replaceChildren();
+  const destinations = groups.filter((other) => other !== group && !other.tracks.some(({ id }) => id === track.id));
+  if (!destinations.length) list.append(node('li', 'This track is already in every available group.', 'small'));
+  for (const destination of destinations) {
+    const row = node('li');
+    row.append(node('strong', destination.name));
+    const actions = node('div', undefined, 'organize-actions');
+    for (const action of destination.review || group.review ? ['Move'] : ['Move', 'Also add']) {
+      const button = node('button', action, 'secondary');
+      button.type = 'button';
+      button.setAttribute('aria-label', `${action} to ${destination.name}`);
+      button.addEventListener('click', () => {
+        destination.tracks.push({ ...track, reasons: [] });
+        if (action === 'Move') group.tracks = group.tracks.filter(({ id }) => id !== track.id);
+        edited = true;
+        dialog.close();
+        renderDraft();
+        const card = $('groups').querySelector(`[data-group-card="${group.key}"]`);
+        const next = card.querySelector(`[data-track="${track.id}"] .organize`) ?? card.querySelector('summary');
+        next.focus({ preventScroll: true });
+        notify(`${track.title} ${action === 'Move' ? 'moved' : 'added'} to ${destination.name}.`);
+      });
+      actions.append(button);
+    }
+    row.append(actions);
+    list.append(row);
+  }
+  dialog.showModal();
+  list.scrollTop = 0;
 }
 
 function uniqueName(name, except) {
@@ -380,7 +414,7 @@ $('add-group').addEventListener('submit', (event) => {
   edited = true;
   input.value = '';
   renderDraft();
-  notify('Group added. Use a track’s Organize menu to move it there.');
+  notify('Group added. Use a track’s Organize button to move it there.');
 });
 
 $('plan').value = JSON.stringify(demoPlan, null, 2);

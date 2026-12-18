@@ -7,7 +7,7 @@ An open-source playlist planning engine and local browser workbench. Describe tr
 1. Install [Node.js 22 or newer](https://nodejs.org/) and download or clone this repository.
 2. In the project folder, run `npm start`. There are no dependencies to install.
 3. Open **<http://127.0.0.1:5173>** and click **Try the demo**.
-4. Open **Use a playlist plan (JSON)** and click **Apply plan**. The example makes a late-night group and a workout group from the same set of fictional songs. Edit the rules, or move songs between groups by hand.
+4. Open **Use a playlist plan (JSON)** and click **Apply plan**. The example makes a late-night group and a workout group from the same set of fictional songs. Edit the rules, or use a track’s **Organize** button to move it or add it to another group.
 
 Drafts are previews in the current tab. They disappear when the tab is refreshed or closed. Stop the server with `Ctrl+C`.
 
