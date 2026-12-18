@@ -450,13 +450,15 @@ $('import-form').addEventListener('submit', (event) => {
       const missing = isrcs.filter((isrc) => !recent?.has(isrc));
       if (endpoint && missing.length) {
         try {
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ isrcs: missing }),
-          });
-          if (!response.ok) throw new Error('Recording features unavailable.');
-          if (!mergeRecent(await response.text())) throw new Error('Recording features unreadable.');
+          for (let offset = 0; offset < missing.length; offset += 200) {
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ isrcs: missing.slice(offset, offset + 200) }),
+            });
+            if (!response.ok) throw new Error('Recording features unavailable.');
+            if (!mergeRecent(await response.text())) throw new Error('Recording features unreadable.');
+          }
           storeRecent();
         } catch {
           recentUnavailable = true;
@@ -471,7 +473,7 @@ $('import-form').addEventListener('submit', (event) => {
     } else if (catalogUnavailable) {
       notify('Tracks imported, but the starter catalog could not load. Try importing again or load your own CSV.', true);
     } else if (recentUnavailable) {
-      notify('Tracks imported, but the local MeloData catalog could not load. Try importing again.', true);
+      notify('Tracks imported, but some MeloData features could not load. Try importing again.', true);
     } else if (!result.tracks.length) {
       notify('No playable songs were found.');
     } else if (!tagged) {
