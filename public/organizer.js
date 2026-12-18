@@ -45,9 +45,9 @@ const normalizeIsrc = (value) => value.replaceAll('-', '').toUpperCase();
 export function parseCatalog(text) {
   const [header = [], ...rows] = csvRows(text);
   const columns = header.map(normalize);
-  if (!['genre', 'mood', 'bpm', 'energy'].some((column) => columns.includes(column))
+  if (!['genre', 'mood', 'bpm', 'energy', 'danceability'].some((column) => columns.includes(column))
     || (!columns.includes('isrc') && !columns.includes('artist'))) {
-    throw new Error('Use a CSV with isrc or artist and at least one of genre, mood, bpm or energy.');
+    throw new Error('Use a CSV with isrc or artist and at least one of genre, mood, bpm, energy or danceability.');
   }
   const byIsrc = new Map();
   const byTitleArtist = new Map();
@@ -63,20 +63,23 @@ export function parseCatalog(text) {
     const mood = value(row, 'mood');
     const bpmText = value(row, 'bpm');
     const energyText = value(row, 'energy');
+    const danceabilityText = value(row, 'danceability');
     const bpm = bpmText ? Number(bpmText) : null;
     const energy = energyText ? Number(energyText) : null;
+    const danceability = danceabilityText ? Number(danceabilityText) : null;
     const recording = isrc || title;
     if (row.length !== header.length || (!isrc && !artist) || (title && !isrc && !artist)
-      || (isrc && !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc)) || (!genre && !mood && !bpmText && !energyText)
+      || (isrc && !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc)) || (!genre && !mood && !bpmText && !energyText && !danceabilityText)
       || genre.length > 100 || normalize(genre) === normalize(reviewName)
       || mood.length > 60 || (bpmText && (!recording || !Number.isFinite(bpm) || bpm < 1 || bpm > 400))
-      || (energyText && (!recording || !Number.isFinite(energy) || energy < 0 || energy > 1))) {
-      throw new Error(`CSV data row ${index + 1}: use an ISRC or artist and at least one tag; BPM and energy need a recording.`);
+      || (energyText && (!recording || !Number.isFinite(energy) || energy < 0 || energy > 1))
+      || (danceabilityText && (!recording || !Number.isFinite(danceability) || danceability < 0 || danceability > 1))) {
+      throw new Error(`CSV data row ${index + 1}: use an ISRC or artist and at least one tag; BPM, energy and danceability need a recording.`);
     }
     const map = isrc ? byIsrc : title ? byTitleArtist : byArtist;
     const key = isrc || (title ? JSON.stringify([title, artist]) : artist);
     if (map.has(key)) throw new Error(`CSV data row ${index + 1}: duplicate catalog entry.`);
-    map.set(key, { genre, mood, bpm, energy, source: isrc ? 'Recording match' : title ? 'Title and artist match' : 'Artist estimate' });
+    map.set(key, { genre, mood, bpm, energy, danceability, source: isrc ? 'Recording match' : title ? 'Title and artist match' : 'Artist estimate' });
   }
   return { byIsrc, byTitleArtist, byArtist };
 }
@@ -89,16 +92,22 @@ export function matchTracks(tracks, catalog) {
     const tag = catalog.byIsrc.get(isrc)
       ?? artists.map((artist) => catalog.byTitleArtist.get(JSON.stringify([title, artist]))).find(Boolean)
       ?? artists.map((artist) => catalog.byArtist.get(artist)).find(Boolean);
-    const bpm = tag?.bpm ?? catalog.tempo?.bpm(isrc) ?? null;
-    const acousticTempo = tag?.bpm == null && bpm !== null;
+    const recent = catalog.recent?.get(isrc);
+    const bpm = tag?.bpm ?? recent?.bpm ?? catalog.tempo?.bpm(isrc) ?? null;
+    const bpmSource = tag?.bpm != null || bpm === null ? '' : recent?.bpm != null ? 'MeloData' : 'AcousticBrainz';
+    const energySource = tag?.energy == null && recent?.energy != null ? 'MeloData' : '';
+    const danceabilitySource = tag?.danceability == null && recent?.danceability != null ? 'MeloData' : '';
     return {
       ...track,
       genre: tag?.genre ?? '',
       mood: tag?.mood ?? '',
-      energy: tag?.energy ?? null,
-      source: tag?.source ?? (acousticTempo ? '' : 'No catalog match'),
+      energy: tag?.energy ?? recent?.energy ?? null,
+      danceability: tag?.danceability ?? recent?.danceability ?? null,
+      source: tag?.source ?? (bpmSource || energySource || danceabilitySource ? '' : 'No catalog match'),
       bpm,
-      bpmSource: acousticTempo ? 'AcousticBrainz' : '',
+      bpmSource,
+      energySource,
+      danceabilitySource,
     };
   });
 }

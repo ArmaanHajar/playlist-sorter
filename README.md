@@ -32,10 +32,20 @@ Download [`acousticbrainz.tempo`](https://github.com/ArmaanHajar/playlist-sorter
 
 The index uses [Foldlight's CC0 tempo table](https://github.com/sanjitkmisra/foldlight-tempo-data), which takes the median BPM from [AcousticBrainz's June 2022 rhythm dump](https://acousticbrainz.org/download) and joins it to ISRCs from [MusicBrainz core data](https://metabrainz.org/datasets/musicbrainz). BPM is an estimate; newer recordings and older recordings missing from the archive remain unknown unless another catalog supplies values. No manual tagging is required to use available matches.
 
+### Recent-release BPM, energy and danceability
+
+AcousticBrainz stopped collecting data in 2022, so recent releases have no archive values. To fill that gap, put a recording-level features file in `public/melodata-features.csv` before running `npm start`, or load it from the browser. The browser matches by exact recording ISRC and adds BPM, energy and danceability where the archive or your CSV has nothing. The file is not bundled because it depends on a third-party key; build it with:
+
+```
+MELODATA_API_KEY=... node update-recent-features.js --limit 500
+```
+
+The generator takes recent recording ISRCs from [MusicBrainz search](https://musicbrainz.org/doc/MusicBrainz_API/Search) (CC0, no playlist input) and looks their features up in the [MeloData API](https://melodata.voltenworks.com/docs), which measures audio previews. Energy is a loudness-derived proxy rather than Spotify's trained value, and the free plan covers 1,000 lookups per month, so keep `--limit` at or under 1000. Cache the result locally and do not redistribute it as a data service. Per field, precedence is your own CSV, then MeloData, then the AcousticBrainz tempo index.
+
 ### Rule and catalog formats
 
-- A row matches by ISRC, exact title and artist, or artist alone, in that order. Text matching is case-insensitive. Artist-only rows are estimates and may carry `genre` and `mood`, though not BPM or energy. Tags for a given track come from one matched row.
-- `genre` and `mood` are text labels. `bpm` ranges from 1 to 400; `energy` is a number from 0 to 1. Empty cells are unknown, including when a plan asks for a numeric maximum.
+- A row matches by ISRC, exact title and artist, or artist alone, in that order. Text matching is case-insensitive. Artist-only rows are estimates and may carry `genre` and `mood`, though not BPM, energy or danceability. Tags for a given track come from one matched row.
+- `genre` and `mood` are text labels. `bpm` ranges from 1 to 400; `energy` and `danceability` are numbers from 0 to 1. Empty cells are unknown, including when a plan asks for a numeric maximum.
 - Plans support up to 15 playlists, each with a unique name, a track limit of 1–1,000, and 1–8 rules. A rule is either required or preferred, and has a weight from 1 to 5. Required rules must all match; eligible tracks with at least one matching rule are ranked by total matched weight. Input order breaks ties.
 - Text rules use `equals`; numeric rules also support `atLeast` and `atMost`. Rule values are strings, including numbers. If `allowOverlap` is false, earlier playlists get first pick. Tracks that are unassigned stay in **Needs review**.
 
@@ -57,6 +67,6 @@ The public engine exports `planSchema`, `validatePlan` and `applyPlan(tracks, ca
 
 ## Development
 
-Run `npm test`. To refresh the starter data, run `node update-catalog.js`. The generator queries a fixed set of genres using the [Wikidata Query Service](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service) and takes no playlist input. The code uses the [MIT license](LICENSE); Spotify branding is used for attribution and remains subject to Spotify’s brand rules.
+Run `npm test`. To refresh the starter data, run `node update-catalog.js`. The generator queries a fixed set of genres using the [Wikidata Query Service](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service) and takes no playlist input. To refresh the recent-release features, run `node update-recent-features.js`; it reads recording ISRCs from MusicBrainz and requires a MeloData key in `MELODATA_API_KEY`, and takes no playlist input. Keep generated `public/melodata-features.csv` and `public/acousticbrainz.tempo` out of Git. The code uses the [MIT license](LICENSE); Spotify branding is used for attribution and remains subject to Spotify’s brand rules.
 
 To rebuild the tempo index, download the [pinned Foldlight archive](https://codeload.github.com/sanjitkmisra/foldlight-tempo-data/tar.gz/d219c554a564f389b738d079ffc72c213719a5ec) as `foldlight-tempo.tar.gz`, then run `python3 build-tempo-index.py foldlight-tempo.tar.gz public/acousticbrainz.tempo`. The generator reads the static shards without extracting them and takes no playlist input.

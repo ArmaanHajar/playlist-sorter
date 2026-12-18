@@ -29,6 +29,13 @@ const tempoAsset = await stat(new URL('./public/acousticbrainz.tempo', import.me
 if (tempoAsset?.isFile() && tempoAsset.size <= maxTempoBytes) {
   files.set('/acousticbrainz.tempo', ['acousticbrainz.tempo', 'application/octet-stream']);
 }
+const recentAsset = await stat(new URL('./public/melodata-features.csv', import.meta.url))
+  .catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+if (recentAsset?.isFile()) {
+  files.set('/melodata-features.csv', ['melodata-features.csv', 'text/csv; charset=utf-8']);
+}
 
 // shortcut: one signed-in browser per local process; use real session storage before hosting.
 let active;
@@ -82,8 +89,10 @@ const server = createServer(async (request, response) => {
       const [file, type] = files.get(pathname);
       const contents = await readFile(new URL(`./public/${file}`, import.meta.url));
       response.writeHead(200, { 'Content-Type': type });
-      if (file === 'index.html' && files.has('/acousticbrainz.tempo')) {
-        return response.end(contents.toString().replace('<body>', '<body data-tempo-index="/acousticbrainz.tempo">'));
+      if (file === 'index.html' && (files.has('/acousticbrainz.tempo') || files.has('/melodata-features.csv'))) {
+        const attrs = `${files.has('/acousticbrainz.tempo') ? ' data-tempo-index="/acousticbrainz.tempo"' : ''}`
+          + `${files.has('/melodata-features.csv') ? ' data-recent-features' : ''}`;
+        return response.end(contents.toString().replace('<body>', `<body${attrs}>`));
       }
       return response.end(contents);
     }

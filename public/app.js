@@ -16,6 +16,7 @@ let activePlan = null;
 let catalog = null;
 let starterCatalog = null;
 let tempo = null;
+let recent = null;
 const emptyCatalog = parseCatalog('artist,genre');
 const openGroups = new Set();
 
@@ -141,24 +142,28 @@ function newGroup(group) {
 
 function makeDraft(tracks, sample, notes = '', plan = null) {
   const catalogTags = catalog ?? starterCatalog ?? emptyCatalog;
-  const tags = sample ? parseCatalog(demoCatalog) : { ...catalogTags, tempo };
+  const tags = sample ? parseCatalog(demoCatalog) : { ...catalogTags, tempo, recent };
   const next = plan ? applyPlan(tracks, tags, plan) : suggestGroups(tracks, tags);
   const tagged = new Set();
   const genreEstimates = new Set();
   const recordingTempo = new Set();
+  const recentMatches = new Set();
   for (const group of next) {
     for (const track of group.tracks) {
-      if (track.genre || track.mood || track.bpm != null || track.energy != null) tagged.add(track.id);
+      if (track.genre || track.mood || track.bpm != null || track.energy != null || track.danceability != null) tagged.add(track.id);
       if (track.genre && track.source === 'Artist estimate') genreEstimates.add(track.id);
       if (track.bpmSource === 'AcousticBrainz') recordingTempo.add(track.id);
+      if ([track.bpmSource, track.energySource, track.danceabilitySource].includes('MeloData')) recentMatches.add(track.id);
     }
   }
   const coverage = !sample && catalogTags === starterCatalog
     ? `${genreEstimates.size} of ${tracks.length} tracks have artist-based genre estimates.`
     : `${tagged.size} of ${tracks.length} tracks have catalog tags.`;
-  $('coverage').textContent = !sample && tempo
-    ? `${coverage} ${recordingTempo.size} of ${tracks.length} have recording-level BPM from AcousticBrainz.`
-    : coverage;
+  const archiveCoverage = !sample && tempo
+    ? ` ${recordingTempo.size} of ${tracks.length} have recording-level BPM from AcousticBrainz.` : '';
+  const recentCoverage = !sample && recent
+    ? ` ${recentMatches.size} of ${tracks.length} have recording-level features from MeloData.` : '';
+  $('coverage').textContent = coverage + archiveCoverage + recentCoverage;
   imported = tracks;
   demo = sample;
   loaded = true;
@@ -279,7 +284,8 @@ function renderTrack(group, track) {
   row.append(info);
   const metadata = [
     track.genre, track.mood, track.bpm && `${track.bpm} BPM${track.bpmSource ? ` (${track.bpmSource})` : ''}`,
-    track.energy != null && `Energy ${Math.round(track.energy * 100)}%`,
+    track.energy != null && `Energy ${Math.round(track.energy * 100)}%${track.energySource ? ` (${track.energySource})` : ''}`,
+    track.danceability != null && `Danceability ${Math.round(track.danceability * 100)}%${track.danceabilitySource ? ` (${track.danceabilitySource})` : ''}`,
     track.reasons?.length ? `Matched ${track.reasons.join(', ')}` : track.source,
   ].filter(Boolean);
   row.append(node('span', metadata.join(' · '), 'track-tag'));
@@ -398,6 +404,16 @@ $('import-form').addEventListener('submit', (event) => {
         $('tempo-status').textContent = 'Could not load the installed AcousticBrainz index.';
       }
     }
+    let recentUnavailable = false;
+    if (!recent && document.body.hasAttribute('data-recent-features') && result.tracks.some(({ isrc }) => isrc)) {
+      try {
+        const response = await fetch('/melodata-features.csv');
+        if (!response.ok) throw new Error('Recent recording features unavailable.');
+        recent = parseCatalog(await response.text()).byIsrc;
+      } catch {
+        recentUnavailable = true;
+      }
+    }
     const notes = result.skipped ? `  ·  ${result.skipped} unavailable or non-song entries skipped` : '';
     const tagged = makeDraft(result.tracks, false, notes);
     if (result.errors.length) {
@@ -405,6 +421,8 @@ $('import-form').addEventListener('submit', (event) => {
       notify(`Could not read ${result.errors.length} selected playlist(s): ${examples}. Check that you can open them in Spotify.`, true);
     } else if (catalogUnavailable) {
       notify('Tracks imported, but the starter catalog could not load. Try importing again or load your own CSV.', true);
+    } else if (recentUnavailable) {
+      notify('Tracks imported, but the local MeloData catalog could not load. Try importing again.', true);
     } else if (!result.tracks.length) {
       notify('No playable songs were found.');
     } else if (!tagged) {

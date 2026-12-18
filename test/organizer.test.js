@@ -25,7 +25,7 @@ test('matches exact recordings first, falls back by artist, and keeps unmatched 
 test('demo groups contain all tracks and malformed catalogs fail with a useful error', () => {
   const groups = suggestGroups(demoTracks, parseCatalog(demoCatalog));
   assert.deepEqual(groups.map(({ tracks }) => tracks.length), [4, 3, 3, 2, 2]);
-  assert.throws(() => parseCatalog('artist,genre,bpm\na,house,122'), /BPM and energy need a recording/);
+  assert.throws(() => parseCatalog('artist,genre,bpm\na,house,122'), /need a recording/);
   assert.throws(() => parseCatalog('artist,genre\na,"house'), /unclosed/);
 });
 
