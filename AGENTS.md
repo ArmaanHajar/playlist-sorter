@@ -2,7 +2,7 @@
 
 - Run `npm test` after modifying the engine or Spotify adapter. Run `npm start` to check the local browser demo.
 - Keep the plan schema and validation aligned. Missing tags must stay unknown; the engine must return the same result for the same ordered input.
-- Keep catalog matching and ranking in the browser or caller’s process. Spotify access is read-only. Do not send imported track data or tag catalogs to outside services.
+- Keep catalog matching and ranking in the browser or caller’s process. Spotify access is read-only. Do not send imported track data or tag catalogs to outside services. A planner may be told the distinct genre labels and which numeric fields the catalog carries, because an unknown label can never match; that is vocabulary only, never tracks.
 - Refresh the starter catalog with `node update-catalog.js`; source queries must be independent of imported playlists.
 - Build tempo indexes with `build-tempo-index.py` from independently licensed source data. Keep generated `.tempo` files out of Git.
 - Build recent-release features with `node update-recent-features.js` from ListenBrainz popularity charts and MusicBrainz searches (both CC0) plus a MeloData key. Keep the generated `melodata-features.csv` out of Git, and keep the source list independent of imported playlists: a shipped catalog must never be assembled from a user's library.
