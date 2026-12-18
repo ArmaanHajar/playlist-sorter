@@ -16,7 +16,7 @@ Drafts are previews in the current tab. They disappear when the tab is refreshed
 1. Create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). The app owner needs Spotify Premium and the account must be allowed to use the app under [Spotify’s access rules](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 2. Register this exact redirect URI: `http://127.0.0.1:5173/callback`.
 3. Open **Connect Spotify** and paste the app’s Client ID. There is no client secret to enter.
-4. Select playlists or paste links, import, and load a tag catalog if you want automatic recommendations. The importer deduplicates Spotify track IDs and skips episodes, unavailable tracks, and local files.
+4. Select playlists or paste links and import them. Open **Use a tag catalog (CSV)** for automatic recommendations from your own data. The importer deduplicates Spotify track IDs and skips episodes, unavailable tracks, and local files.
 
 Spotify tokens for the local app stay in the server’s memory; the browser remembers only the Client ID. Disconnect in the UI or revoke authorization in [Spotify account settings](https://www.spotify.com/account/apps/). Neither the engine nor the local app creates or edits Spotify playlists.
 

@@ -378,7 +378,6 @@ $('demo').addEventListener('click', () => {
   if (pending || !draftCanBeReplaced()) return;
   makeDraft(demoTracks, true);
   notify('Sample tracks loaded. Demo groups can be edited here.');
-  $('review-title').focus();
 });
 
 $('catalog').addEventListener('change', () => {

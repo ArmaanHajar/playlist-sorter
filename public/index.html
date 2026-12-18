@@ -17,29 +17,21 @@
       </div>
     </header>
     <main class="shell">
-      <section class="hero" aria-labelledby="page-title">
-        <div>
-          <p class="eyebrow"><span></span> THE PLAYLIST WORKBENCH</p>
-          <h1 id="page-title">Give every track<br>a <em>place to land.</em></h1>
-          <p>Turn sprawling playlists into smaller collections you’ll actually reach for. Start with a few playlists, then shape the suggestions yourself.</p>
-        </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="record record-back"></div>
-          <div class="record record-front"><span>33⅓</span></div>
-          <div class="sleeve"><span>SIDE A</span><b>THE<br>GOOD<br>STUFF</b><span>CURATED BY YOU</span></div>
-        </div>
-      </section>
+      <header class="intro">
+        <h1>Sort your playlists</h1>
+        <p>Choose your tracks, describe the playlists you want, and review the draft.</p>
+      </header>
 
       <p id="attribution" class="attribution" hidden>
         Spotify data provided by <a href="https://open.spotify.com"><img src="/spotify-logo.png" width="79" height="22" alt="Spotify"></a>
       </p>
       <div class="workspace">
-        <aside class="setup" aria-label="Import settings">
-          <section class="panel">
+        <div class="setup">
+          <section class="panel import-panel">
             <p class="step">01 <span>IMPORT</span></p>
             <h2>Pick your playlists</h2>
             <div id="signed-out">
-              <p>Connect your Spotify account to use your own playlists, or try the demo with sample tracks.</p>
+              <p>Start with 14 sample tracks or connect Spotify to use your own.</p>
               <details class="connect">
                 <summary>Connect Spotify</summary>
                 <form id="connect-form" class="stack">
@@ -59,42 +51,39 @@
               <button type="button" id="disconnect" class="text-button">Disconnect Spotify</button>
             </form>
             <button type="button" id="demo" class="secondary">Try the demo <span aria-hidden="true">↗</span></button>
+            <details class="setup-option">
+              <summary>Use a tag catalog (CSV)</summary>
+              <p class="small">Match your tracks by genre, mood, BPM, or energy. The file stays in this browser.</p>
+              <label for="catalog">Tag catalog</label>
+              <input type="file" id="catalog" accept=".csv,text/csv">
+              <p id="catalog-status" class="small" role="status">No catalog loaded. You can still sort tracks by hand.</p>
+              <a href="/catalog-example.csv" download>Download an example CSV</a>
+            </details>
           </section>
-          <section class="panel">
-            <p class="step">02 <span>TAG</span></p>
-            <h2>Load a tag catalog</h2>
-            <p>Match your tracks to genre, mood, BPM or energy from your own CSV. The file stays in this browser.</p>
-            <label for="catalog">Tag catalog <span class="small">(.csv)</span></label>
-            <input type="file" id="catalog" accept=".csv,text/csv">
-            <p id="catalog-status" class="small" role="status">No catalog loaded. You can still sort tracks by hand.</p>
-            <a href="/catalog-example.csv" download>Download an example CSV</a>
-          </section>
-          <section class="panel">
-            <p class="step">03 <span>PLAN</span></p>
-            <h2>Choose what matters</h2>
+          <section class="panel plan-panel">
+            <p class="step">02 <span>PLAN</span></p>
+            <h2>Build a playlist plan</h2>
             <!-- hosted-planner -->
-            <details>
+            <details class="setup-option">
               <summary>Use a playlist plan (JSON)</summary>
               <form id="plan-form" class="stack">
                 <label for="plan">Playlist rules</label>
-                <textarea id="plan" rows="7" required spellcheck="false"></textarea>
+                <textarea id="plan" rows="5" required spellcheck="false"></textarea>
                 <button type="submit" class="secondary">Apply plan</button>
               </form>
             </details>
           </section>
-        </aside>
+        </div>
 
         <section class="panel review" aria-labelledby="review-title">
-          <p class="step">04 <span>REVIEW</span></p>
+          <p class="step">03 <span>REVIEW</span></p>
           <div class="review-heading">
             <div><h2 id="review-title" tabindex="-1">Your playlist draft</h2><p id="summary">Import tracks to start building a draft.</p></div>
             <span class="badge" id="source" hidden></span>
           </div>
           <p id="status" class="notice" role="status" hidden></p>
           <div id="empty" class="empty">
-            <span class="empty-mark" aria-hidden="true">♫</span>
-            <h3>Room for a better mix</h3>
-            <p>Your suggested groups will appear here. Move songs, rename groups, or try a playlist plan.</p>
+            <p>Try the demo or import playlists to see your draft here.</p>
           </div>
           <div id="draft" hidden>
             <form id="add-group" class="add-group">
