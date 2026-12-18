@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parseCatalog } from './public/organizer.js';
 
@@ -39,7 +39,7 @@ export function featuresToCsv(isrcs, tracks) {
 }
 
 async function get(url, options) {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30_000) });
     if (response.ok) return response.json();
     const retry = Number(response.headers.get('Retry-After'));
@@ -108,6 +108,16 @@ async function recentFeatures(apiKey, isrcs) {
   return features;
 }
 
+async function cachedRows() {
+  try {
+    const catalog = parseCatalog(await readFile(new URL('./public/melodata-features.csv', import.meta.url), 'utf8'));
+    return [...catalog.byIsrc].map(([isrc, tag]) => `${isrc},${tag.bpm},${tag.energy},${tag.danceability}`);
+  } catch (error) {
+    if (error.code === 'ENOENT') return []; // First run: nothing cached yet.
+    throw error;
+  }
+}
+
 async function main() {
   const apiKey = process.env.MELODATA_API_KEY;
   if (!apiKey) throw new Error('Set MELODATA_API_KEY before running this script.');
@@ -115,20 +125,23 @@ async function main() {
   const years = Number(process.argv.find((arg) => arg.startsWith('--years='))?.slice(8)) || 3;
   if (limit > 1000) throw new Error('Keep --limit at or under 1000 so the free MeloData plan is not exhausted.');
 
-  const isrcs = [...await popularIsrcs(limit)];
+  const prior = await cachedRows();
+  const known = new Set(prior.map((row) => row.split(',')[0]));
+  const isrcs = [...await popularIsrcs(limit)].filter((isrc) => !known.has(isrc));
   if (isrcs.length < limit) {
     const isrcSet = new Set(isrcs);
     for (const isrc of await recentIsrcs(limit - isrcs.length, years)) {
-      if (!isrcSet.has(isrc)) isrcs.push(isrc);
+      if (!isrcSet.has(isrc) && !known.has(isrc)) isrcs.push(isrc);
     }
   }
-  console.log(`Found ${isrcs.length} recent recordings; looking up features via MeloData…`);
+  console.log(`Found ${isrcs.length} new recordings (${known.size} already cached); looking up features via MeloData…`);
   const tracks = await recentFeatures(apiKey, isrcs);
-  const { rows, csv } = featuresToCsv(isrcs, tracks);
-  if (!rows.length) throw new Error('MeloData returned no usable features.');
+  const { rows } = featuresToCsv(isrcs, tracks);
+  const csv = `isrc,bpm,energy,danceability\n${[...prior, ...rows].join('\n')}${prior.length + rows.length ? '\n' : ''}`;
+  if (!prior.length && !rows.length) throw new Error('MeloData returned no usable features.');
   parseCatalog(csv); // Reject anything the engine could not read.
   await writeFile(new URL('./public/melodata-features.csv', import.meta.url), csv);
-  console.log(`Wrote ${rows.length} of ${isrcs.length} recordings with features.`);
+  console.log(`Wrote ${prior.length + rows.length} recordings with features (${rows.length} new).`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
