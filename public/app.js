@@ -19,6 +19,31 @@ let tempo = null;
 let recent = null;
 const emptyCatalog = parseCatalog('artist,genre');
 const openGroups = new Set();
+const recentCacheKey = 'playlist-sorter-features';
+
+// Recording features come from a static snapshot, a host lookup for the tracks
+// the snapshot misses, or the copy this browser already fetched.
+function mergeRecent(csv) {
+  if (!csv) return false;
+  try {
+    const { byIsrc } = parseCatalog(csv);
+    recent ??= new Map();
+    for (const [isrc, tag] of byIsrc) recent.set(isrc, tag);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storeRecent() {
+  if (!recent?.size) return;
+  const rows = [...recent].map(([isrc, tag]) => `${isrc},${tag.bpm},${tag.energy},${tag.danceability}`);
+  try {
+    localStorage.setItem(recentCacheKey, `isrc,bpm,energy,danceability\n${rows.join('\n')}\n`);
+  } catch {
+    // A full or blocked storage only costs repeat lookups.
+  }
+}
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -405,13 +430,37 @@ $('import-form').addEventListener('submit', (event) => {
       }
     }
     let recentUnavailable = false;
-    if (!recent && document.body.hasAttribute('data-recent-features') && result.tracks.some(({ isrc }) => isrc)) {
+    const isrcs = [...new Set(result.tracks.map(({ isrc }) => isrc).filter(Boolean))];
+    if (isrcs.length) {
       try {
-        const response = await fetch('/melodata-features.csv');
-        if (!response.ok) throw new Error('Recent recording features unavailable.');
-        recent = parseCatalog(await response.text()).byIsrc;
+        mergeRecent(localStorage.getItem(recentCacheKey));
       } catch {
-        recentUnavailable = true;
+        // Ignore unreadable storage and look the codes up again.
+      }
+      if (document.body.hasAttribute('data-recent-features')) {
+        try {
+          const response = await fetch('/melodata-features.csv');
+          if (!response.ok) throw new Error('Recent recording features unavailable.');
+          if (!mergeRecent(await response.text())) throw new Error('Recent recording features unreadable.');
+        } catch {
+          recentUnavailable = true;
+        }
+      }
+      const endpoint = document.body.dataset.featuresEndpoint;
+      const missing = isrcs.filter((isrc) => !recent?.has(isrc));
+      if (endpoint && missing.length) {
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isrcs: missing }),
+          });
+          if (!response.ok) throw new Error('Recording features unavailable.');
+          if (!mergeRecent(await response.text())) throw new Error('Recording features unreadable.');
+          storeRecent();
+        } catch {
+          recentUnavailable = true;
+        }
       }
     }
     const notes = result.skipped ? `  ·  ${result.skipped} unavailable or non-song entries skipped` : '';
