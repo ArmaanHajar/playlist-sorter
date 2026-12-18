@@ -85,10 +85,21 @@ export function matchTracks(tracks, catalog) {
   return tracks.map((track) => {
     const title = normalize(track.title ?? '');
     const artists = track.artists.map(normalize);
-    const tag = catalog.byIsrc.get(normalizeIsrc(track.isrc ?? ''))
+    const isrc = normalizeIsrc(track.isrc ?? '');
+    const tag = catalog.byIsrc.get(isrc)
       ?? artists.map((artist) => catalog.byTitleArtist.get(JSON.stringify([title, artist]))).find(Boolean)
       ?? artists.map((artist) => catalog.byArtist.get(artist)).find(Boolean);
-    return { ...track, ...(tag ?? { genre: '', mood: '', bpm: null, energy: null, source: 'No catalog match' }) };
+    const bpm = tag?.bpm ?? catalog.tempo?.bpm(isrc) ?? null;
+    const acousticTempo = tag?.bpm == null && bpm !== null;
+    return {
+      ...track,
+      genre: tag?.genre ?? '',
+      mood: tag?.mood ?? '',
+      energy: tag?.energy ?? null,
+      source: tag?.source ?? (acousticTempo ? '' : 'No catalog match'),
+      bpm,
+      bpmSource: acousticTempo ? 'AcousticBrainz' : '',
+    };
   });
 }
 

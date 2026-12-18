@@ -59,6 +59,13 @@
               <p id="catalog-status" class="small" role="status">Using the starter catalog for Spotify imports.</p>
               <a href="/catalog-example.csv" download>Download an example CSV</a>
             </details>
+            <details class="setup-option">
+              <summary>Recording-level tempo</summary>
+              <p class="small"><a href="https://acousticbrainz.org/">AcousticBrainz</a> estimates BPM per recording. It supplements the genre catalog and covers some recordings analyzed by June 2022.</p>
+              <label for="tempo-index">Load an AcousticBrainz index (.tempo)</label>
+              <input type="file" id="tempo-index" accept=".tempo">
+              <p id="tempo-status" class="small" role="status">No tempo index loaded.</p>
+            </details>
           </section>
           <section class="panel plan-panel">
             <p class="step">02 <span>PLAN</span></p>

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { maxTempoBytes } from './public/tempo.js';
 import {
   RequestError, startAuth, finishAuth, listPlaylists, importPlaylists,
 } from './spotify.js';
@@ -16,10 +17,18 @@ const files = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/organizer.js', ['organizer.js', 'text/javascript; charset=utf-8']],
   ['/plan.js', ['plan.js', 'text/javascript; charset=utf-8']],
+  ['/tempo.js', ['tempo.js', 'text/javascript; charset=utf-8']],
   ['/demo.js', ['demo.js', 'text/javascript; charset=utf-8']],
   ['/catalog-example.csv', ['catalog-example.csv', 'text/csv; charset=utf-8']],
   ['/starter-catalog.csv', ['starter-catalog.csv', 'text/csv; charset=utf-8']],
 ]);
+const tempoAsset = await stat(new URL('./public/acousticbrainz.tempo', import.meta.url))
+  .catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+if (tempoAsset?.isFile() && tempoAsset.size <= maxTempoBytes) {
+  files.set('/acousticbrainz.tempo', ['acousticbrainz.tempo', 'application/octet-stream']);
+}
 
 // shortcut: one signed-in browser per local process; use real session storage before hosting.
 let active;
@@ -73,6 +82,9 @@ const server = createServer(async (request, response) => {
       const [file, type] = files.get(pathname);
       const contents = await readFile(new URL(`./public/${file}`, import.meta.url));
       response.writeHead(200, { 'Content-Type': type });
+      if (file === 'index.html' && files.has('/acousticbrainz.tempo')) {
+        return response.end(contents.toString().replace('<body>', '<body data-tempo-index="/acousticbrainz.tempo">'));
+      }
       return response.end(contents);
     }
     if (method === 'GET' && pathname === '/api/status') {

@@ -26,6 +26,14 @@ The bundled [starter catalog](public/starter-catalog.csv) uses English and langu
 
 The browser downloads the same static catalog for everyone and matches it locally; no Spotify titles, artist names, or identifiers are sent to Wikidata or a model. Your own CSV replaces the starter catalog for the current tab. The [example CSV](public/catalog-example.csv) is fictional; use data you own or are licensed to use.
 
+### Recording-level BPM
+
+Download [`acousticbrainz.tempo`](https://github.com/ArmaanHajar/playlist-sorter/releases/download/tempo-2022/acousticbrainz.tempo) and open it under **Recording-level tempo**, or put it in `public/` before running `npm start` to load it automatically on import. The index is independent of your playlists. The browser matches by exact recording ISRC, shows separate BPM coverage, and uses those values in BPM rules. A BPM supplied by your own CSV takes precedence.
+
+The index combines [AcousticBrainz's June 2022 rhythm dump](https://acousticbrainz.org/download) with the ISRC-to-recording mapping from [MusicBrainz core data](https://metabrainz.org/datasets/musicbrainz) (both CC0). Ambiguous ISRCs are omitted. BPM is an estimate; newer recordings and older recordings missing from the archive remain unknown unless another catalog supplies values. No manual tagging is required to use available matches.
+
+### Rule and catalog formats
+
 - A row matches by ISRC, exact title and artist, or artist alone, in that order. Text matching is case-insensitive. Artist-only rows are estimates and may carry `genre` and `mood`, though not BPM or energy. Tags for a given track come from one matched row.
 - `genre` and `mood` are text labels. `bpm` ranges from 1 to 400; `energy` is a number from 0 to 1. Empty cells are unknown, including when a plan asks for a numeric maximum.
 - Plans support up to 15 playlists, each with a unique name, a track limit of 1–1,000, and 1–8 rules. A rule is either required or preferred, and has a weight from 1 to 5. Required rules must all match; eligible tracks with at least one matching rule are ranked by total matched weight. Input order breaks ties.
@@ -50,3 +58,5 @@ The public engine exports `planSchema`, `validatePlan` and `applyPlan(tracks, ca
 ## Development
 
 Run `npm test`. To refresh the starter data, run `node update-catalog.js`. The generator queries a fixed set of genres using the [Wikidata Query Service](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service) and takes no playlist input. The code uses the [MIT license](LICENSE); Spotify branding is used for attribution and remains subject to Spotify’s brand rules.
+
+To rebuild the tempo index, export `isrc.isrc AS isrc, recording.gid AS mbid` from MusicBrainz core using `JOIN recording ON recording.id = isrc.recording`, with CSV headers `isrc,mbid`. The first published build uses the [December 16, 2026 MusicBrainz snapshot](https://huggingface.co/datasets/tompipe/musicbrainz/tree/bca4ae7021dba7ffb5d02a43b16c99919d260bfb). Download the June 23, 2022 `rhythm.tar.zst` archive from the AcousticBrainz feature dumps, then run `python3.14 build-tempo-index.py isrc-mapping.csv rhythm.tar.zst public/acousticbrainz.tempo`. The generator uses only the two archives and needs temporary disk space beside the output.

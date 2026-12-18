@@ -4,5 +4,6 @@
 - Keep the plan schema and validation aligned. Missing tags must stay unknown; the engine must return the same result for the same ordered input.
 - Keep catalog matching and ranking in the browser or caller’s process. Spotify access is read-only. Do not send imported track data or tag catalogs to outside services.
 - Refresh the starter catalog with `node update-catalog.js`; source queries must be independent of imported playlists.
+- Build tempo indexes with `build-tempo-index.py` from independently licensed source data. Keep generated `.tempo` files out of Git.
 - Keep credentials, hosted API code, real playlists and restricted catalogs out of this public repository.
 - Keep `README.md` current. The separate private site pins a revision of this repository; update that pin and test the site if the shared contract changes.

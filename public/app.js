@@ -1,6 +1,7 @@
 import { parseCatalog, reviewName, suggestGroups } from './organizer.js';
 import { demoCatalog, demoPlan, demoTracks } from './demo.js';
 import { applyPlan, validatePlan } from './plan.js';
+import { maxTempoBytes, readTempoIndex } from './tempo.js';
 
 const $ = (id) => document.getElementById(id);
 let connected = false;
@@ -14,6 +15,7 @@ let report = '';
 let activePlan = null;
 let catalog = null;
 let starterCatalog = null;
+let tempo = null;
 const emptyCatalog = parseCatalog('artist,genre');
 const openGroups = new Set();
 
@@ -138,17 +140,25 @@ function newGroup(group) {
 }
 
 function makeDraft(tracks, sample, notes = '', plan = null) {
-  const tags = sample ? parseCatalog(demoCatalog) : (catalog ?? starterCatalog ?? emptyCatalog);
+  const catalogTags = catalog ?? starterCatalog ?? emptyCatalog;
+  const tags = sample ? parseCatalog(demoCatalog) : { ...catalogTags, tempo };
   const next = plan ? applyPlan(tracks, tags, plan) : suggestGroups(tracks, tags);
   const tagged = new Set();
+  const genreEstimates = new Set();
+  const recordingTempo = new Set();
   for (const group of next) {
     for (const track of group.tracks) {
       if (track.genre || track.mood || track.bpm != null || track.energy != null) tagged.add(track.id);
+      if (track.genre && track.source === 'Artist estimate') genreEstimates.add(track.id);
+      if (track.bpmSource === 'AcousticBrainz') recordingTempo.add(track.id);
     }
   }
-  $('coverage').textContent = tags === starterCatalog
-    ? `${tagged.size} of ${tracks.length} tracks have artist-based genre estimates.`
+  const coverage = !sample && catalogTags === starterCatalog
+    ? `${genreEstimates.size} of ${tracks.length} tracks have artist-based genre estimates.`
     : `${tagged.size} of ${tracks.length} tracks have catalog tags.`;
+  $('coverage').textContent = !sample && tempo
+    ? `${coverage} ${recordingTempo.size} of ${tracks.length} have recording-level BPM from AcousticBrainz.`
+    : coverage;
   imported = tracks;
   demo = sample;
   loaded = true;
@@ -160,6 +170,11 @@ function makeDraft(tracks, sample, notes = '', plan = null) {
   openGroups.add(groups[0].key);
   renderDraft();
   return tagged.size;
+}
+
+function useTempoIndex(buffer) {
+  tempo = readTempoIndex(buffer);
+  $('tempo-status').textContent = `AcousticBrainz index loaded: ${tempo.count.toLocaleString()} recording codes.`;
 }
 
 function renderDraft() {
@@ -263,7 +278,8 @@ function renderTrack(group, track) {
   }
   row.append(info);
   const metadata = [
-    track.genre, track.mood, track.bpm && `${track.bpm} BPM`, track.energy != null && `Energy ${Math.round(track.energy * 100)}%`,
+    track.genre, track.mood, track.bpm && `${track.bpm} BPM${track.bpmSource ? ` (${track.bpmSource})` : ''}`,
+    track.energy != null && `Energy ${Math.round(track.energy * 100)}%`,
     track.reasons?.length ? `Matched ${track.reasons.join(', ')}` : track.source,
   ].filter(Boolean);
   row.append(node('span', metadata.join(' · '), 'track-tag'));
@@ -368,6 +384,20 @@ $('import-form').addEventListener('submit', (event) => {
         catalogUnavailable = true;
       }
     }
+    const tempoPath = document.body.dataset.tempoIndex;
+    if (!tempo && tempoPath && result.tracks.some(({ isrc }) => isrc)) {
+      notify('Loading recording-level BPM…');
+      try {
+        const response = await fetch(tempoPath);
+        if (!response.ok) throw new Error('Tempo index unavailable.');
+        const data = tempoPath.endsWith('.gz')
+          ? new Response(response.body.pipeThrough(new DecompressionStream('gzip')))
+          : response;
+        useTempoIndex(await data.arrayBuffer());
+      } catch {
+        $('tempo-status').textContent = 'Could not load the installed AcousticBrainz index.';
+      }
+    }
     const notes = result.skipped ? `  ·  ${result.skipped} unavailable or non-song entries skipped` : '';
     const tagged = makeDraft(result.tracks, false, notes);
     if (result.errors.length) {
@@ -434,6 +464,18 @@ $('catalog').addEventListener('change', () => {
   });
 });
 
+$('tempo-index').addEventListener('change', () => {
+  const file = $('tempo-index').files[0];
+  $('tempo-index').value = '';
+  if (!file || (loaded && !demo && !draftCanBeReplaced())) return;
+  action(async () => {
+    if (file.size > maxTempoBytes) throw new Error('Choose a tempo index under 128 MB.');
+    useTempoIndex(await file.arrayBuffer());
+    if (loaded && !demo) makeDraft(imported, false, report, activePlan);
+    notify(demo ? 'Tempo index ready for your next Spotify import.' : 'AcousticBrainz tempo index loaded.');
+  });
+});
+
 $('add-group').addEventListener('submit', (event) => {
   event.preventDefault();
   const input = $('group-name');
@@ -463,6 +505,9 @@ $('plan-form').addEventListener('submit', (event) => {
 });
 
 action(async () => {
+  if (document.body.hasAttribute('data-tempo-index')) {
+    $('tempo-status').textContent = 'The AcousticBrainz index loads on Spotify import.';
+  }
   $('client-id').value = localStorage.getItem('playlist-sorter-client-id') ?? '';
   const result = new URLSearchParams(location.search).get('spotify');
   if (result) history.replaceState({}, '', '/');
