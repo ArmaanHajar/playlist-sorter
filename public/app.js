@@ -1,0 +1,413 @@
+import { parseCatalog, reviewName, suggestGroups } from './organizer.js';
+import { demoCatalog, demoPlan, demoTracks } from './demo.js';
+import { applyPlan, validatePlan } from './plan.js';
+
+const $ = (id) => document.getElementById(id);
+let connected = false;
+let demo = false;
+let pending = false;
+let loaded = false;
+let edited = false;
+let imported = [];
+let groups = [];
+let report = '';
+let activePlan = null;
+let catalog = parseCatalog('isrc,artist,genre,bpm');
+const openGroups = new Set();
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function link(text, url) {
+  const anchor = node('a', text);
+  anchor.href = url;
+  anchor.target = '_blank';
+  anchor.rel = 'noreferrer';
+  return anchor;
+}
+
+function notify(text, error = false) {
+  $('status').textContent = text;
+  $('status').hidden = !text;
+  $('status').classList.toggle('error', error);
+}
+
+async function api(path, data) {
+  const response = await fetch(`/api/${path}`, data === undefined ? undefined : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.error);
+  }
+  return result;
+}
+
+function renderConnection() {
+  $('connection').textContent = connected ? 'Spotify connected' : 'Local session';
+  $('connection').classList.toggle('connected', connected);
+  $('attribution').hidden = !connected;
+  $('signed-out').hidden = connected;
+  $('import-form').hidden = !connected;
+}
+
+function setPending(value) {
+  pending = value;
+  for (const element of document.querySelectorAll('.setup button, .setup input, .setup textarea, #draft button, #draft input, #draft select')) {
+    element.disabled = value;
+  }
+}
+
+export async function action(callback) {
+  if (pending) return;
+  setPending(true);
+  try {
+    await callback();
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    setPending(false);
+  }
+}
+
+async function loadPlaylists() {
+  const library = $('library');
+  const selected = new Set(checkedPlaylists());
+  try {
+    const playlists = await api('playlists');
+    if (!playlists.length) {
+      library.replaceChildren(node('p', 'No playlists found in this account.', 'small'));
+      return;
+    }
+    const list = node('fieldset', undefined, 'playlist-list');
+    list.append(node('legend', 'Your Spotify playlists'));
+    for (const playlist of playlists) {
+      const row = node('div', undefined, 'library-row');
+      const label = node('label', undefined, 'playlist-option');
+      const checkbox = node('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = playlist.id;
+      checkbox.checked = selected.has(playlist.id);
+      label.append(checkbox, node('span', playlist.name));
+      if (playlist.count != null) label.append(node('small', String(playlist.count)));
+      const open = link('↗', `https://open.spotify.com/playlist/${playlist.id}`);
+      open.setAttribute('aria-label', `Open ${playlist.name} in Spotify`);
+      row.append(label, open);
+      list.append(row);
+    }
+    library.replaceChildren(list);
+  } catch (error) {
+    library.replaceChildren(node('p', 'Could not list your playlists. You can still try a playlist link.', 'small'));
+    throw error;
+  }
+}
+
+function checkedPlaylists() {
+  return [...$('library').querySelectorAll('input:checked')].map((input) => input.value);
+}
+
+function draftCanBeReplaced() {
+  return !edited || window.confirm('Replace this draft? Your local edits will be cleared.');
+}
+
+function newGroup(group) {
+  return { ...group, key: crypto.randomUUID(), visible: 50 };
+}
+
+function makeDraft(tracks, sample, notes = '', plan = null) {
+  const tags = sample ? parseCatalog(demoCatalog) : catalog;
+  const next = plan ? applyPlan(tracks, tags, plan) : suggestGroups(tracks, tags);
+  imported = tracks;
+  demo = sample;
+  loaded = true;
+  report = notes;
+  edited = false;
+  activePlan = plan;
+  groups = next.map(newGroup);
+  openGroups.clear();
+  openGroups.add(groups[0].key);
+  renderDraft();
+}
+
+function renderDraft() {
+  $('empty').hidden = loaded;
+  $('draft').hidden = !loaded;
+  $('source').hidden = !loaded;
+  $('source').textContent = demo ? 'Demo data' : 'Spotify import';
+  if (!loaded) {
+    $('summary').textContent = 'Import tracks to start building a draft.';
+    $('groups').replaceChildren();
+    return;
+  }
+
+  const review = groups.find((group) => group.review);
+  const count = groups.length - 1;
+  const left = review.tracks.length;
+  $('summary').textContent = `${imported.length} unique ${imported.length === 1 ? 'track' : 'tracks'}  ·  ${count} ${count === 1 ? 'group' : 'groups'}  ·  ${left} to review${report}`;
+  $('groups').replaceChildren(...groups.map(renderGroup));
+  setPending(pending);
+}
+
+function renderGroup(group) {
+  const card = node('section', undefined, 'group');
+  card.dataset.groupCard = group.key;
+  const details = node('details');
+  const list = node('ul', undefined, 'tracks');
+  const summary = node('summary');
+  const title = node('strong', group.name);
+  summary.append(node('span', group.review ? '?' : '♫', 'group-icon'), title,
+    node('span', `${group.tracks.length} ${group.tracks.length === 1 ? 'track' : 'tracks'}`, 'count'));
+  details.open = openGroups.has(group.key);
+  details.append(summary, list);
+  const showTracks = () => {
+    list.replaceChildren(...group.tracks.slice(0, group.visible).map((track) => renderTrack(group, track)));
+    if (!group.tracks.length) list.append(node('li', 'No tracks in this group.', 'small'));
+    if (group.visible < group.tracks.length) {
+      const more = node('button', `Show more (${group.visible} of ${group.tracks.length})`, 'text-button');
+      const item = node('li');
+      item.append(more);
+      list.append(item);
+      more.addEventListener('click', () => {
+        const firstNew = group.visible;
+        group.visible += 50;
+        showTracks();
+        const row = list.children[firstNew];
+        row.tabIndex = -1;
+        row.focus();
+      });
+    }
+    setPending(pending);
+  };
+  details.addEventListener('toggle', () => {
+    if (!details.isConnected) return;
+    if (details.open) {
+      openGroups.add(group.key);
+      if (!list.childElementCount) showTracks();
+    } else {
+      openGroups.delete(group.key);
+    }
+  });
+  if (details.open) showTracks();
+  card.append(details);
+  if (!group.review) {
+    const controls = node('div', undefined, 'group-controls');
+    const name = node('input');
+    name.value = group.name;
+    name.maxLength = 100;
+    name.setAttribute('aria-label', `Rename ${group.name}`);
+    name.addEventListener('change', () => {
+      if (!uniqueName(name.value, group)) {
+        notify('Choose a non-empty name that is different from the other groups.', true);
+        name.value = group.name;
+        return;
+      }
+      group.name = name.value.trim();
+      title.textContent = group.name;
+      edited = true;
+      name.setAttribute('aria-label', `Rename ${group.name}`);
+      for (const option of $('groups').querySelectorAll('option[data-group]')) {
+        if (option.dataset.group === group.key) option.textContent = `${option.dataset.action} ${group.name}`;
+      }
+    });
+    controls.append(name);
+    card.append(controls);
+  }
+  return card;
+}
+
+function renderTrack(group, track) {
+  const row = node('li', undefined, 'track');
+  row.dataset.track = track.id;
+  const info = node('div');
+  info.append(demo ? node('strong', track.title) : link(track.title, `https://open.spotify.com/track/${track.id}`),
+    node('span', track.artists.join(', '), 'track-artist'));
+  if (track.explicit) {
+    const explicit = node('span', 'E', 'explicit');
+    explicit.setAttribute('aria-label', 'Explicit');
+    explicit.title = 'Explicit';
+    info.firstChild.after(explicit);
+  }
+  row.append(info);
+  const metadata = [
+    track.genre, track.mood, track.bpm && `${track.bpm} BPM`, track.energy != null && `Energy ${Math.round(track.energy * 100)}%`,
+    track.reasons?.length ? `Matched ${track.reasons.join(', ')}` : track.source,
+  ].filter(Boolean);
+  row.append(node('span', metadata.join(' · '), 'track-tag'));
+  const destinations = groups.filter((other) => other !== group && !other.tracks.some(({ id }) => id === track.id));
+  if (!destinations.length) return row;
+  const select = node('select');
+  select.setAttribute('aria-label', `Organize ${track.title} from ${group.name}`);
+  select.append(new Option('Organize…', ''));
+  for (const destination of destinations) {
+    const actions = destination.review || group.review ? ['Move to'] : ['Move to', 'Also add to'];
+    for (const label of actions) {
+      const option = new Option(`${label} ${destination.name}`, `${label}:${destination.key}`);
+      option.dataset.group = destination.key;
+      option.dataset.action = label;
+      select.append(option);
+    }
+  }
+  select.addEventListener('change', () => {
+    if (!select.value) return;
+    const selected = select.selectedOptions[0].dataset;
+    const destination = groups.find(({ key }) => key === selected.group);
+    destination.tracks.push({ ...track, reasons: [] });
+    if (selected.action === 'Move to') group.tracks = group.tracks.filter(({ id }) => id !== track.id);
+    edited = true;
+    renderDraft();
+    const nextControl = $('groups').querySelector(`[data-group-card="${group.key}"] [data-track="${track.id}"] select`);
+    (nextControl ?? $('review-title')).focus();
+    notify(`${track.title} ${selected.action === 'Move to' ? 'moved' : 'added'} to ${destination.name}.`);
+  });
+  row.append(select);
+  return row;
+}
+
+function uniqueName(name, except) {
+  const value = name.trim().toLowerCase();
+  return value && value !== reviewName.toLowerCase()
+    && !groups.some((group) => group !== except && group.name.toLowerCase() === value);
+}
+
+export function previewPlan(plan) {
+  validatePlan(plan);
+  if (!loaded) throw new Error('Import tracks or start the demo before applying a plan.');
+  if (!draftCanBeReplaced()) return;
+  makeDraft(imported, demo, report, plan);
+  const matched = imported.length - groups.at(-1).tracks.length;
+  notify(matched ? `Plan applied to ${matched} of ${imported.length} tracks.`
+    : 'No tracks matched this plan. Try different rules or a catalog with more tags.');
+  $('review-title').focus();
+}
+
+$('connect-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!draftCanBeReplaced()) return;
+  action(async () => {
+    const clientId = $('client-id').value.trim();
+    const { url } = await api('connect', { clientId });
+    localStorage.setItem('playlist-sorter-client-id', clientId);
+    window.location.assign(url);
+  });
+});
+
+$('reload').addEventListener('click', () => action(async () => {
+  notify('Loading your Spotify playlists…');
+  await loadPlaylists();
+  notify('');
+}));
+
+$('import-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!draftCanBeReplaced()) return;
+  action(async () => {
+    const links = $('playlist-links').value.split('\n').map((line) => line.trim()).filter(Boolean);
+    notify('Reading your selected playlists…');
+    const result = await api('import', { inputs: [...checkedPlaylists(), ...links] });
+    const notes = result.skipped ? `  ·  ${result.skipped} unavailable or non-song entries skipped` : '';
+    makeDraft(result.tracks, false, notes);
+    if (result.errors.length) {
+      const examples = result.errors.slice(0, 3).map(({ id }) => id).join(', ');
+      notify(`Could not read ${result.errors.length} selected playlist(s): ${examples}. Check that you can open them in Spotify.`, true);
+    } else {
+      notify(result.tracks.length ? 'Tracks imported. Apply a plan or organize the draft by hand.' : 'No playable songs were found.');
+    }
+    $('review-title').focus();
+  });
+});
+
+$('disconnect').addEventListener('click', () => {
+  if (!demo && !draftCanBeReplaced()) return;
+  action(async () => {
+    await api('disconnect', {});
+    connected = false;
+    $('library').replaceChildren();
+    $('playlist-links').value = '';
+    if (!demo) {
+      imported = [];
+      groups = [];
+      loaded = false;
+      edited = false;
+      openGroups.clear();
+    }
+    renderConnection();
+    renderDraft();
+    notify('Spotify disconnected on this machine.');
+  });
+});
+
+$('demo').addEventListener('click', () => {
+  if (pending || !draftCanBeReplaced()) return;
+  makeDraft(demoTracks, true);
+  notify('Sample tracks loaded. Demo groups can be edited here.');
+  $('review-title').focus();
+});
+
+$('catalog').addEventListener('change', () => {
+  const file = $('catalog').files[0];
+  if (!file || (loaded && !demo && !draftCanBeReplaced())) {
+    $('catalog').value = '';
+    return;
+  }
+  action(async () => {
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('Choose a CSV smaller than 10 MB.');
+      const next = parseCatalog(await file.text());
+      const count = next.byIsrc.size + next.byTitleArtist.size + next.byArtist.size;
+      if (!count) throw new Error('That CSV contains no tag entries.');
+      catalog = next;
+      $('catalog-status').textContent = `${count} entries loaded from ${file.name}.`;
+      if (loaded && !demo) makeDraft(imported, false, report, activePlan);
+      notify(demo ? 'Catalog loaded for your next Spotify import. The demo uses sample tags.' : 'Tag catalog loaded.');
+    } finally {
+      $('catalog').value = '';
+    }
+  });
+});
+
+$('add-group').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = $('group-name');
+  if (!uniqueName(input.value)) {
+    notify('Choose a non-empty name that is different from the other groups.', true);
+    return;
+  }
+  groups.splice(groups.length - 1, 0, newGroup({ name: input.value.trim(), tracks: [] }));
+  edited = true;
+  input.value = '';
+  renderDraft();
+  notify('Group added. Use a track’s Organize menu to move it there.');
+});
+
+$('plan').value = JSON.stringify(demoPlan, null, 2);
+$('plan-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  action(() => {
+    let plan;
+    try {
+      plan = JSON.parse($('plan').value);
+    } catch {
+      throw new Error('The plan is not valid JSON.');
+    }
+    previewPlan(plan);
+  });
+});
+
+action(async () => {
+  $('client-id').value = localStorage.getItem('playlist-sorter-client-id') ?? '';
+  const result = new URLSearchParams(location.search).get('spotify');
+  if (result) history.replaceState({}, '', '/');
+  const messages = {
+    invalid: 'Spotify sign-in could not be verified. Reconnect from this browser.',
+    denied: 'Spotify connection was cancelled.',
+    failed: 'Spotify sign-in failed. Check the Client ID and registered redirect URI, then try again.',
+  };
+  ({ connected } = await api('status'));
+  renderConnection();
+  if (messages[result]) notify(messages[result], true);
+  if (connected) await loadPlaylists();
+});

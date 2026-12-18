@@ -1,0 +1,16 @@
+{
+  "name": "playlist-sorter",
+  "version": "0.2.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./public/plan.js",
+    "./catalog": "./public/organizer.js",
+    "./spotify": "./spotify.js"
+  },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

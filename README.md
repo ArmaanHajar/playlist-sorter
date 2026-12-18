@@ -1,0 +1,50 @@
+# Playlist Sorter
+
+An open-source playlist planning engine and local browser workbench. Describe track criteria as a small JSON plan, then rank independently tagged songs to build editable playlist drafts. Spotify is an optional, read-only source of tracks.
+
+## Try the local demo
+
+1. Install [Node.js 22 or newer](https://nodejs.org/) and download or clone this repository.
+2. In the project folder, run `npm start`. There are no dependencies to install.
+3. Open **<http://127.0.0.1:5173>** and click **Try the demo**.
+4. Open **Use a playlist plan (JSON)** and click **Apply plan**. The example makes a late-night group and a workout group from the same set of fictional songs. Edit the rules, or move songs between groups by hand.
+
+Drafts are previews in the current tab. They disappear when the tab is refreshed or closed. Stop the server with `Ctrl+C`.
+
+## Read your Spotify playlists
+
+1. Create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). The app owner needs Spotify Premium and the account must be allowed to use the app under [Spotify’s access rules](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
+2. Register this exact redirect URI: `http://127.0.0.1:5173/callback`.
+3. Open **Connect Spotify** and paste the app’s Client ID. There is no client secret to enter.
+4. Select playlists or paste links, import, and load a tag catalog if you want automatic recommendations. The importer deduplicates Spotify track IDs and skips episodes, unavailable tracks, and local files.
+
+Spotify tokens for the local app stay in the server’s memory; the browser remembers only the Client ID. Disconnect in the UI or revoke authorization in [Spotify account settings](https://www.spotify.com/account/apps/). Neither the engine nor the local app creates or edits Spotify playlists.
+
+## Catalogs and plans
+
+The [sample CSV](public/catalog-example.csv) is fictional. Use your own data or a source licensed for your intended use. There is no bundled real-track catalog, automatic feature extraction, or live metadata lookup. The catalog stays in the browser.
+
+- A row matches by ISRC, exact title and artist, or artist alone, in that order. Text matching is case-insensitive. Artist-only rows are estimates and may carry `genre` and `mood`, though not BPM or energy. Tags for a given track come from one matched row.
+- `genre` and `mood` are text labels. `bpm` ranges from 1 to 400; `energy` is a number from 0 to 1. Empty cells are unknown, including when a plan asks for a numeric maximum.
+- Plans support up to 15 playlists, each with a unique name, a track limit of 1–1,000, and 1–8 rules. A rule is either required or preferred, and has a weight from 1 to 5. Required rules must all match; eligible tracks with at least one matching rule are ranked by total matched weight. Input order breaks ties.
+- Text rules use `equals`; numeric rules also support `atLeast` and `atMost`. Rule values are strings, including numbers. If `allowOverlap` is false, earlier playlists get first pick. Tracks that are unassigned stay in **Needs review**.
+
+```json
+{
+  "allowOverlap": false,
+  "playlists": [{
+    "name": "Late-night drive",
+    "limit": 50,
+    "rules": [
+      { "field": "mood", "operator": "equals", "value": "mellow", "required": true, "weight": 1 },
+      { "field": "bpm", "operator": "atMost", "value": "110", "required": false, "weight": 2 }
+    ]
+  }]
+}
+```
+
+The public engine exports `planSchema`, `validatePlan` and `applyPlan(tracks, catalog, plan)` from [`public/plan.js`](public/plan.js). Use `parseCatalog(csv)` from [`public/organizer.js`](public/organizer.js). Track objects have a unique `id`, a `title`, an `artists` array, and optionally an `isrc`. Results include ranked groups, per-track match reasons, and the review group. The hosted AI integration is separate; this engine works without any model or credentials.
+
+## Development
+
+Run `npm test`. The code uses the [MIT license](LICENSE); Spotify branding is used for attribution and remains subject to Spotify’s brand rules.
