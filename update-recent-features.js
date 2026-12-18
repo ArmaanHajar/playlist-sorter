@@ -3,10 +3,12 @@ import { pathToFileURL } from 'node:url';
 import { parseCatalog } from './public/organizer.js';
 
 // Builds a recording-level feature catalog (BPM, energy, danceability) for recent
-// releases. Recording IDs come from MusicBrainz (CC0); the features come from the
-// MeloData API and are cached locally. No imported playlist data is ever sent.
-// Usage: MELODATA_API_KEY=... node update-recent-features.js [--limit 500] [--years 3]
+// releases. Recording IDs come from ListenBrainz popularity charts and MusicBrainz
+// searches (both CC0); the features come from the MeloData API and are cached
+// locally. No imported playlist data is ever sent.
+// Usage: MELODATA_API_KEY=... node update-recent-features.js [--limit=500] [--years=3]
 const musicbrainz = 'https://musicbrainz.org/ws/2/recording';
+const listenbrainz = 'https://api.listenbrainz.org/1/stats/sitewide/recordings';
 const melodata = 'https://melodata.voltenworks.com/api/v1';
 const userAgent = 'Playlist-Sorter-Catalog/0.2 (https://github.com/ArmaanHajar/playlist-sorter)';
 const isrcPattern = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/;
@@ -50,6 +52,31 @@ async function get(url, options) {
   throw new Error(`${url} kept failing; try again later.`);
 }
 
+export function mbidsFromStats(json, into = new Set()) {
+  for (const recording of json?.payload?.recordings ?? []) {
+    if (typeof recording?.recording_mbid === 'string' && recording.recording_mbid) into.add(recording.recording_mbid);
+  }
+  return into;
+}
+
+async function popularIsrcs(limit) {
+  const mbids = new Set();
+  for (const range of ['this_year', 'this_month', 'all_time']) {
+    const json = await get(`${listenbrainz}?${new URLSearchParams({ count: '100', range })}`,
+      { headers: { Accept: 'application/json' } });
+    mbidsFromStats(json, mbids);
+  }
+  const isrcs = new Set();
+  const list = [...mbids];
+  for (let offset = 0; offset < list.length && isrcs.size < limit; offset += 50) {
+    const query = list.slice(offset, offset + 50).map((mbid) => `rid:${mbid}`).join(' OR ');
+    const url = `${musicbrainz}?${new URLSearchParams({ query, fmt: 'json', limit: '100' })}`;
+    isrcsFromSearch(await get(url, { headers: { 'User-Agent': userAgent, Accept: 'application/json' } }), isrcs);
+    await sleep(1100); // MusicBrainz asks for at most one request per second.
+  }
+  return isrcs;
+}
+
 async function recentIsrcs(limit, years) {
   const until = new Date().toISOString().slice(0, 10);
   const since = new Date(Date.now() - years * 365.25 * 86_400_000).toISOString().slice(0, 10);
@@ -88,7 +115,13 @@ async function main() {
   const years = Number(process.argv.find((arg) => arg.startsWith('--years='))?.slice(8)) || 3;
   if (limit > 1000) throw new Error('Keep --limit at or under 1000 so the free MeloData plan is not exhausted.');
 
-  const isrcs = await recentIsrcs(limit, years);
+  const isrcs = [...await popularIsrcs(limit)];
+  if (isrcs.length < limit) {
+    const isrcSet = new Set(isrcs);
+    for (const isrc of await recentIsrcs(limit - isrcs.length, years)) {
+      if (!isrcSet.has(isrc)) isrcs.push(isrc);
+    }
+  }
   console.log(`Found ${isrcs.length} recent recordings; looking up features via MeloData…`);
   const tracks = await recentFeatures(apiKey, isrcs);
   const { rows, csv } = featuresToCsv(isrcs, tracks);

@@ -1,6 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { featuresToCsv, isrcsFromSearch } from '../update-recent-features.js';
+import { featuresToCsv, isrcsFromSearch, mbidsFromStats } from '../update-recent-features.js';
 import { matchTracks, parseCatalog } from '../public/organizer.js';
 
 test('collects normalized unique ISRCs from MusicBrainz search results', () => {
@@ -12,6 +12,16 @@ test('collects normalized unique ISRCs from MusicBrainz search results', () => {
     ],
   });
   deepEqual([...isrcs].sort(), ['GBAYE0601498', 'USRC17607839']);
+});
+
+test('collects unique recording IDs from ListenBrainz popularity stats', () => {
+  const mbids = mbidsFromStats({
+    payload: { recordings: [
+      { recording_mbid: 'a'.repeat(36) }, { recording_mbid: 'a'.repeat(36) },
+      { recording_mbid: 'b'.repeat(36) }, {}, { recording_mbid: '' },
+    ] },
+  });
+  deepEqual([...mbids], ['a'.repeat(36), 'b'.repeat(36)]);
 });
 
 test('keeps only complete feature rows and produces a catalog the engine can read', () => {
