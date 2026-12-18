@@ -456,12 +456,15 @@ $('import-form').addEventListener('submit', (event) => {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ isrcs: missing.slice(offset, offset + 200) }),
             });
-            if (!response.ok) throw new Error('Recording features unavailable.');
+            if (!response.ok) {
+              const detail = await response.json().catch(() => null);
+              throw new Error(detail?.error ?? `Recording features unavailable (HTTP ${response.status}).`);
+            }
             if (!mergeRecent(await response.text())) throw new Error('Recording features unreadable.');
           }
           storeRecent();
-        } catch {
-          recentUnavailable = true;
+        } catch (error) {
+          recentUnavailable = error.message || true;
         }
       }
     }
@@ -473,7 +476,7 @@ $('import-form').addEventListener('submit', (event) => {
     } else if (catalogUnavailable) {
       notify('Tracks imported, but the starter catalog could not load. Try importing again or load your own CSV.', true);
     } else if (recentUnavailable) {
-      notify('Tracks imported, but some MeloData features could not load. Try importing again.', true);
+      notify(`Tracks imported, but some MeloData features could not load (${recentUnavailable}). Try importing again.`, true);
     } else if (!result.tracks.length) {
       notify('No playable songs were found.');
     } else if (!tagged) {
