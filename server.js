@@ -18,6 +18,7 @@ const files = new Map([
   ['/plan.js', ['plan.js', 'text/javascript; charset=utf-8']],
   ['/demo.js', ['demo.js', 'text/javascript; charset=utf-8']],
   ['/catalog-example.csv', ['catalog-example.csv', 'text/csv; charset=utf-8']],
+  ['/starter-catalog.csv', ['starter-catalog.csv', 'text/csv; charset=utf-8']],
 ]);
 
 // shortcut: one signed-in browser per local process; use real session storage before hosting.

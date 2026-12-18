@@ -12,7 +12,9 @@ let imported = [];
 let groups = [];
 let report = '';
 let activePlan = null;
-let catalog = parseCatalog('isrc,artist,genre,bpm');
+let catalog = null;
+let starterCatalog = null;
+const emptyCatalog = parseCatalog('artist,genre');
 const openGroups = new Set();
 
 function node(tag, text, className) {
@@ -136,8 +138,17 @@ function newGroup(group) {
 }
 
 function makeDraft(tracks, sample, notes = '', plan = null) {
-  const tags = sample ? parseCatalog(demoCatalog) : catalog;
+  const tags = sample ? parseCatalog(demoCatalog) : (catalog ?? starterCatalog ?? emptyCatalog);
   const next = plan ? applyPlan(tracks, tags, plan) : suggestGroups(tracks, tags);
+  const tagged = new Set();
+  for (const group of next) {
+    for (const track of group.tracks) {
+      if (track.genre || track.mood || track.bpm != null || track.energy != null) tagged.add(track.id);
+    }
+  }
+  $('coverage').textContent = tags === starterCatalog
+    ? `${tagged.size} of ${tracks.length} tracks have artist-based genre estimates.`
+    : `${tagged.size} of ${tracks.length} tracks have catalog tags.`;
   imported = tracks;
   demo = sample;
   loaded = true;
@@ -148,12 +159,14 @@ function makeDraft(tracks, sample, notes = '', plan = null) {
   openGroups.clear();
   openGroups.add(groups[0].key);
   renderDraft();
+  return tagged.size;
 }
 
 function renderDraft() {
   $('empty').hidden = loaded;
   $('draft').hidden = !loaded;
   $('source').hidden = !loaded;
+  $('coverage').hidden = !loaded;
   $('source').textContent = demo ? 'Demo data' : 'Spotify import';
   if (!loaded) {
     $('summary').textContent = 'Import tracks to start building a draft.';
@@ -342,13 +355,32 @@ $('import-form').addEventListener('submit', (event) => {
     const links = $('playlist-links').value.split('\n').map((line) => line.trim()).filter(Boolean);
     notify('Reading your selected playlists…');
     const result = await api('import', { inputs: [...checkedPlaylists(), ...links] });
+    let catalogUnavailable = false;
+    if (result.tracks.length && !catalog && !starterCatalog) {
+      notify('Loading the starter genre catalog…');
+      try {
+        const response = await fetch('/starter-catalog.csv');
+        if (!response.ok) throw new Error('Starter catalog unavailable.');
+        const tags = parseCatalog(await response.text());
+        if (!tags.byArtist.size) throw new Error('Starter catalog is empty.');
+        starterCatalog = tags;
+      } catch {
+        catalogUnavailable = true;
+      }
+    }
     const notes = result.skipped ? `  ·  ${result.skipped} unavailable or non-song entries skipped` : '';
-    makeDraft(result.tracks, false, notes);
+    const tagged = makeDraft(result.tracks, false, notes);
     if (result.errors.length) {
       const examples = result.errors.slice(0, 3).map(({ id }) => id).join(', ');
       notify(`Could not read ${result.errors.length} selected playlist(s): ${examples}. Check that you can open them in Spotify.`, true);
+    } else if (catalogUnavailable) {
+      notify('Tracks imported, but the starter catalog could not load. Try importing again or load your own CSV.', true);
+    } else if (!result.tracks.length) {
+      notify('No playable songs were found.');
+    } else if (!tagged) {
+      notify('Tracks imported, but none matched the catalog. Load your own CSV or organize the draft by hand.');
     } else {
-      notify(result.tracks.length ? 'Tracks imported. Apply a plan or organize the draft by hand.' : 'No playable songs were found.');
+      notify('Tracks imported. Review the draft or apply a plan.');
     }
     $('review-title').focus();
   });

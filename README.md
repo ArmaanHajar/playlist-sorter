@@ -16,13 +16,15 @@ Drafts are previews in the current tab. They disappear when the tab is refreshed
 1. Create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). The app owner needs Spotify Premium and the account must be allowed to use the app under [Spotify’s access rules](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 2. Register this exact redirect URI: `http://127.0.0.1:5173/callback`.
 3. Open **Connect Spotify** and paste the app’s Client ID. There is no client secret to enter.
-4. Select playlists or paste links and import them. Open **Use a tag catalog (CSV)** for automatic recommendations from your own data. The importer deduplicates Spotify track IDs and skips episodes, unavailable tracks, and local files.
+4. Select playlists or paste links and import them. The starter catalog suggests genre groups and shows how many tracks it could tag. To use your own tags instead, open **Use your own tag catalog (CSV)**. The importer deduplicates Spotify track IDs and skips episodes, unavailable tracks, and local files.
 
 Spotify tokens for the local app stay in the server’s memory; the browser remembers only the Client ID. Disconnect in the UI or revoke authorization in [Spotify account settings](https://www.spotify.com/account/apps/). Neither the engine nor the local app creates or edits Spotify playlists.
 
 ## Catalogs and plans
 
-The [sample CSV](public/catalog-example.csv) is fictional. Use your own data or a source licensed for your intended use. There is no bundled real-track catalog, automatic feature extraction, or live metadata lookup. The catalog stays in the browser.
+The bundled [starter catalog](public/starter-catalog.csv) uses English and language-neutral artist labels and genre statements from [Wikidata structured data (CC0)](https://www.wikidata.org/wiki/Wikidata:Licensing). It assigns a single genre from a fixed list per artist and skips ambiguous names found in the source query. Treat these as artist-level estimates; artists may span genres, and individual recordings may differ. Unmatched tracks stay in **Needs review**. The starter file supplies no mood, BPM, or energy.
+
+The browser downloads the same static catalog for everyone and matches it locally; no Spotify titles, artist names, or identifiers are sent to Wikidata or a model. Your own CSV replaces the starter catalog for the current tab. The [example CSV](public/catalog-example.csv) is fictional; use data you own or are licensed to use.
 
 - A row matches by ISRC, exact title and artist, or artist alone, in that order. Text matching is case-insensitive. Artist-only rows are estimates and may carry `genre` and `mood`, though not BPM or energy. Tags for a given track come from one matched row.
 - `genre` and `mood` are text labels. `bpm` ranges from 1 to 400; `energy` is a number from 0 to 1. Empty cells are unknown, including when a plan asks for a numeric maximum.
@@ -47,4 +49,4 @@ The public engine exports `planSchema`, `validatePlan` and `applyPlan(tracks, ca
 
 ## Development
 
-Run `npm test`. The code uses the [MIT license](LICENSE); Spotify branding is used for attribution and remains subject to Spotify’s brand rules.
+Run `npm test`. To refresh the starter data, run `node update-catalog.js`. The generator queries a fixed set of genres using the [Wikidata Query Service](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service) and takes no playlist input. The code uses the [MIT license](LICENSE); Spotify branding is used for attribution and remains subject to Spotify’s brand rules.

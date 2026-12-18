@@ -52,11 +52,11 @@
             </form>
             <button type="button" id="demo" class="secondary">Try the demo <span aria-hidden="true">↗</span></button>
             <details class="setup-option">
-              <summary>Use a tag catalog (CSV)</summary>
-              <p class="small">Match your tracks by genre, mood, BPM, or energy. The file stays in this browser.</p>
+              <summary>Use your own tag catalog (CSV)</summary>
+              <p class="small">Imports use a <a href="https://www.wikidata.org/wiki/Wikidata:Licensing">Wikidata</a> starter catalog for artist-level genre estimates. To use more specific tags or add mood, BPM, or energy, load your own catalog. The file stays in this browser.</p>
               <label for="catalog">Tag catalog</label>
               <input type="file" id="catalog" accept=".csv,text/csv">
-              <p id="catalog-status" class="small" role="status">No catalog loaded. You can still sort tracks by hand.</p>
+              <p id="catalog-status" class="small" role="status">Using the starter catalog for Spotify imports.</p>
               <a href="/catalog-example.csv" download>Download an example CSV</a>
             </details>
           </section>
@@ -78,7 +78,7 @@
         <section class="panel review" aria-labelledby="review-title">
           <p class="step">03 <span>REVIEW</span></p>
           <div class="review-heading">
-            <div><h2 id="review-title" tabindex="-1">Your playlist draft</h2><p id="summary">Import tracks to start building a draft.</p></div>
+            <div><h2 id="review-title" tabindex="-1">Your playlist draft</h2><p id="summary">Import tracks to start building a draft.</p><p id="coverage" class="small" hidden></p></div>
             <span class="badge" id="source" hidden></span>
           </div>
           <p id="status" class="notice" role="status" hidden></p>

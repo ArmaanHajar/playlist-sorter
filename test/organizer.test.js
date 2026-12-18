@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { demoCatalog, demoTracks } from '../public/demo.js';
 import { parseCatalog, suggestGroups } from '../public/organizer.js';
@@ -26,4 +27,16 @@ test('demo groups contain all tracks and malformed catalogs fail with a useful e
   assert.deepEqual(groups.map(({ tracks }) => tracks.length), [4, 3, 3, 2, 2]);
   assert.throws(() => parseCatalog('artist,genre,bpm\na,house,122'), /BPM and energy need a recording/);
   assert.throws(() => parseCatalog('artist,genre\na,"house'), /unclosed/);
+});
+
+test('the bundled starter catalog sorts known artists without guessing recording tags', async () => {
+  const catalog = parseCatalog(await readFile(new URL('../public/starter-catalog.csv', import.meta.url), 'utf8'));
+  const groups = suggestGroups([
+    { id: 'a', artists: ['Daft Punk'] },
+    { id: 'b', artists: ['Miles Davis'] },
+    { id: 'c', artists: ['Unlisted test artist'] },
+  ], catalog);
+  assert.deepEqual(groups.map(({ name }) => name).sort(), ['House', 'Jazz', 'Needs review']);
+  assert.ok(groups.slice(0, -1).every(({ tracks: [track] }) =>
+    track.source === 'Artist estimate' && track.bpm === null && track.energy === null && track.mood === ''));
 });
