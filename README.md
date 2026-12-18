@@ -1,24 +1,40 @@
 # Playlist Sorter
 
-An open-source playlist planning engine and local browser workbench. Describe track criteria as a small JSON plan, then rank independently tagged songs to build editable playlist drafts. Spotify is an optional, read-only source of tracks.
+Turn a pile of tracks into playlists with a point of view. Playlist Sorter is an open-source playlist planning engine and local browser workbench: describe what you want as a small JSON plan, then rank independently tagged songs into editable playlist drafts. Spotify is an optional, read-only source of tracks.
+
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Node.js 22+](https://img.shields.io/badge/node-%E2%89%A522-brightgreen)](https://nodejs.org/)
+[![no dependencies](https://img.shields.io/badge/dependencies-none-success)](#try-the-local-demo)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-ffdd00)](https://buymeacoffee.com/armaanhajar)
+
+**Jump to:** [What you can do](#what-you-can-do) · [Try the local demo](#try-the-local-demo) · [Use your Spotify playlists](#use-your-spotify-playlists) · [Catalogs and plans](#catalogs-and-plans) · [Use the engine](#use-the-engine-in-your-project) · [Development](#development) · [Support](#support)
+
+## What you can do
+
+- **Describe, don't tag.** Write rules like "mellow, under 110 BPM" as JSON and let the engine rank the matches.
+- **Everything runs locally.** Matching and ranking happen in your browser; imported tracks and catalogs are never uploaded.
+- **Bring your own tags, or use the starter catalog.** The bundled Wikidata catalog gives artist-level genres; your own CSV can add moods, BPM and energy.
+- **Optional audio features.** Add recording-level BPM from AcousticBrainz, plus recent-release BPM, energy and danceability from MeloData.
+- **Spotify is optional and read-only.** Import playlists, or start instantly with the built-in sample crate. Nothing is created or edited on your account.
+- **MIT-licensed.** Fork it, strip it down, or copy the parts you need.
 
 ## Try the local demo
 
 1. Install [Node.js 22 or newer](https://nodejs.org/) and download or clone this repository.
 2. In the project folder, run `npm start`. There are no dependencies to install.
 3. Open **<http://127.0.0.1:5173>** and click **Try the demo**.
-4. Open **Use a playlist plan (JSON)** and click **Apply plan**. The example makes a late-night group and a workout group from the same set of fictional songs. Edit the rules, or use a track’s **Organize** button to move it or add it to another group.
+4. Open **Use a playlist plan (JSON)** and click **Apply plan**. The example makes a late-night group and a workout group from the same set of fictional songs. Edit the rules, or use a track's **Organize** button to move it or add it to another group.
 
 Drafts are previews in the current tab. They disappear when the tab is refreshed or closed. Stop the server with `Ctrl+C`.
 
-## Read your Spotify playlists
+## Use your Spotify playlists
 
-1. Create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). The app owner needs Spotify Premium and the account must be allowed to use the app under [Spotify’s access rules](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
+1. Create a Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). The app owner needs Spotify Premium and the account must be allowed to use the app under [Spotify's access rules](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 2. Register this exact redirect URI: `http://127.0.0.1:5173/callback`.
-3. Open **Connect Spotify** and paste the app’s Client ID. There is no client secret to enter.
+3. Open **Connect Spotify** and paste the app's Client ID. There is no client secret to enter.
 4. Select playlists or paste links and import them. The starter catalog suggests genre groups and shows how many tracks it could tag. To use your own tags instead, open **Use your own tag catalog (CSV)**. The importer deduplicates Spotify track IDs and skips episodes, unavailable tracks, and local files.
 
-Spotify tokens for the local app stay in the server’s memory; the browser remembers only the Client ID. Disconnect in the UI or revoke authorization in [Spotify account settings](https://www.spotify.com/account/apps/). Neither the engine nor the local app creates or edits Spotify playlists.
+Spotify tokens for the local app stay in the server's memory; the browser remembers only the Client ID. Disconnect in the UI or revoke authorization in [Spotify account settings](https://www.spotify.com/account/apps/). Neither the engine nor the local app creates or edits Spotify playlists.
 
 ## Catalogs and plans
 
@@ -63,10 +79,18 @@ The generator takes recording IDs from [ListenBrainz popularity charts](https://
 }
 ```
 
+## Use the engine in your project
+
 The public engine exports `planSchema`, `validatePlan` and `applyPlan(tracks, catalog, plan)` from [`public/plan.js`](public/plan.js). Use `parseCatalog(csv)` from [`public/organizer.js`](public/organizer.js). Track objects have a unique `id`, a `title`, an `artists` array, and optionally an `isrc`. Results include ranked groups, per-track match reasons, and the review group. The hosted AI integration is separate; this engine works without any model or credentials.
 
 ## Development
 
-Run `npm test`. To refresh the starter data, run `node update-catalog.js`. The generator queries a fixed set of genres using the [Wikidata Query Service](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service) and takes no playlist input. To refresh the recent-release features, run `node update-recent-features.js`; it reads recording IDs from ListenBrainz and MusicBrainz and requires a MeloData key in `MELODATA_API_KEY`, and takes no playlist input. Keep generated `public/melodata-features.csv` and `public/acousticbrainz.tempo` out of Git. The code uses the [MIT license](LICENSE); Spotify branding is used for attribution and remains subject to Spotify’s brand rules.
+Run `npm test`. To refresh the starter data, run `node update-catalog.js`. The generator queries a fixed set of genres using the [Wikidata Query Service](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service) and takes no playlist input. To refresh the recent-release features, run `node update-recent-features.js`; it reads recording IDs from ListenBrainz and MusicBrainz and requires a MeloData key in `MELODATA_API_KEY`, and takes no playlist input. Keep generated `public/melodata-features.csv` and `public/acousticbrainz.tempo` out of Git.
 
 To rebuild the tempo index, download the [pinned Foldlight archive](https://codeload.github.com/sanjitkmisra/foldlight-tempo-data/tar.gz/d219c554a564f389b738d079ffc72c213719a5ec) as `foldlight-tempo.tar.gz`, then run `python3 build-tempo-index.py foldlight-tempo.tar.gz public/acousticbrainz.tempo`. The generator reads the static shards without extracting them and takes no playlist input.
+
+## Support
+
+Playlist Sorter is free and [MIT-licensed](LICENSE) — copy it, edit it, ship it. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/armaanhajar). ☕
+
+Spotify branding is used for attribution and remains subject to Spotify's brand rules.
