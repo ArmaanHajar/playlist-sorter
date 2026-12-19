@@ -384,7 +384,6 @@ export function catalogVocabulary() {
   for (const group of groups) {
     for (const track of group.tracks) {
       if (track.genre) genres.add(track.genre);
-      if (track.mood) fields.add('mood');
       for (const name of Object.keys(numericTags)) {
         if (track[name] != null) fields.add(name);
       }

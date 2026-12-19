@@ -61,9 +61,10 @@ The generator takes recording IDs from [ListenBrainz popularity charts](https://
 ### Rule and catalog formats
 
 - A row matches by ISRC, exact title and artist, or artist alone, in that order. Text matching is case-insensitive. Artist-only rows are estimates and may carry `genre` and `mood`, though not BPM, energy or danceability. Tags for a given track come from one matched row.
-- `genre` and `mood` are text labels. `bpm` ranges from 1 to 400; `energy` and `danceability` are numbers from 0 to 1. Empty cells are unknown, including when a plan asks for a numeric maximum.
-- Plans support up to 15 playlists, each with a unique name, a track limit of 1–1,000, and 1–8 rules. A rule is either required or preferred, and has a weight from 1 to 5. Required rules must all match; eligible tracks with at least one matching rule are ranked by total matched weight. Input order breaks ties.
-- Text rules use `equals`; numeric rules also support `atLeast` and `atMost`. Rule values are strings, including numbers. If `allowOverlap` is false, earlier playlists get first pick. Tracks that are unassigned stay in **Needs review**.
+- `genre` and `mood` are text labels. `bpm` ranges from 1 to 400; `energy`, `danceability`, `valence`, `acousticness`, `instrumentalness` and `speechiness` range from 0 to 1. Empty cells are unknown, including when a plan asks for a numeric maximum.
+- Plans support up to 15 playlists, each with a unique name, a track limit of 1–1,000, and 1–8 rules weighted 1–5. All required rules must match; preferences then rank eligible tracks. Text rules use `equals`; preferred labels on one field are alternatives. Numeric rules also support `atLeast` and `atMost`. Opposite bounds form one inclusive range. Rule values are strings, including numbers.
+- With only preferences, a single field can stand alone. When combining fields, a track needs at least two matching fields and half the possible weight. A known tempo or other measurement outside a two-sided range, or a conflicting recording-level genre, rules it out. Artist genre estimates count for half weight and cannot veto a recording.
+- Each field scores once, using its highest matching weight. The engine compares the fraction of possible points across all playlists before filling slots. More matching fields break ties, then plan and input order. With `allowOverlap: false`, each track goes to its best available match. Unassigned tracks stay in **Needs review**.
 
 ```json
 {
